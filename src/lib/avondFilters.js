@@ -31,6 +31,8 @@ export function filterPot(pot, meta, filters, score, { diensten = [] } = {}) {
   const mijn = new Set(diensten);
   return pot.filter((film) => {
     const m = meta[film.key] || {};
+    // Een tv-serie (Letterboxd neemt miniseries op) is geen film voor vanavond
+    if (m.serie) return false;
     if (f.geenKort && m.runtime && m.runtime < KORT) return false;
     if (f.maxDuur && !(m.runtime && m.runtime <= f.maxDuur)) return false;
     if (f.genres.length && !m.genres?.some((g) => f.genres.includes(g))) return false;

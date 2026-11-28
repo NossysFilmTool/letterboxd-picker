@@ -568,8 +568,8 @@ describe('V2 smoke (3/4)', () => {
     render(<App />);
     fireEvent.click(screen.getAllByLabelText('Setup')[0]);
     fireEvent.click(screen.getByText(/afwijkend jaar/));
-    // de hint over tv-series verschijnt (mager resultaat)
-    expect(await screen.findByText(/Mogelijk is dit een tv-serie/i)).toBeTruthy();
+    // geen film uit 2016: de zoeker zegt het (TMDB kent hier ook geen serie)
+    expect(await screen.findByText(/Geen film uit 2016 met deze titel/)).toBeTruthy();
     // negeer 'm
     fireEvent.click(screen.getAllByText('Hoort niet op mijn filmlijst')[0]);
     // de twijfelknop verdwijnt (geen mismatches meer) en het item staat als genegeerd

@@ -101,6 +101,15 @@ Version 6 gets the tool ready to be hosted for everyone.
   for another title. "This one is right" is remembered, short films are no
   longer suspect, films you only rated are checked too, and fetching the
   film data again keeps what you linked yourself and your scores.
+- **TV series and festival years** (6.2.1): Letterboxd also lists
+  miniseries, which TMDB keeps with its TV shows. The tool now recognises
+  them instead of linking a film with the same name, keeps them out of the
+  pot, and lists the ones on your watchlist in Setup. A film whose first
+  screening (often a festival) falls in the year Letterboxd gives is no
+  longer flagged.
+- **Your genres on the table** (6.2.1): in the lobby of the house vote, the
+  host can put any genre with at least three films in the pot on the table,
+  such as Family, instead of only the eight biggest.
 
 ## New in version 5
 
@@ -237,6 +246,15 @@ erbij, en je kunt zelf op een andere titel zoeken. Deze klopt onthoudt de
 tool, korte films zijn niet langer verdacht, ook films die je alleen
 beoordeelde komen langs, en de filmdata opnieuw ophalen laat staan wat je
 zelf koppelde en je scores.
+
+Nieuw in 6.2.1: Letterboxd neemt ook miniseries op, en die staan bij TMDB
+tussen de series. De tool herkent ze nu, in plaats van er een film met
+dezelfde naam aan te koppelen. Ze komen niet in de pot, en Setup laat zien
+welke er op je watchlist staan. Een film die in het jaar van Letterboxd zijn
+eerste vertoning had, vaak op een festival, geldt niet meer als twijfelgeval.
+En in de lobby van de zaalstemming kan de gastheer zelf genres op tafel
+leggen, zoals Familie: elk genre met minstens drie films in de pot, niet
+alleen de grootste acht.
 
 Nieuw in 6.1: een eerlijkere ShutterScore. Metacritic rekent de tool eerst
 om naar dezelfde schaal als IMDb en TMDB, zodat een film niet meer zakt

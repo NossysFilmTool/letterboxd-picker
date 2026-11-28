@@ -241,8 +241,9 @@ export function useVerrijking({ settings, bieb, tmdbKey, tr }) {
     return { ...prev, [filmKey]: { ...rest, handmatig: true } };
   });
   // Geen film (bijv. een beoordeelde titel die nergens op TMDB staat): de
-  // koppeling eraf, zodat hij je smaakprofiel niet scheeftrekt
-  const wisKoppeling = (filmKey) => setMeta((prev) => ({ ...prev, [filmKey]: null }));
+  // koppeling eraf, zodat hij je smaakprofiel niet scheeftrekt. Is het een
+  // tv-serie, dan onthoudt de tool dat, en geen film.
+  const wisKoppeling = (filmKey, serie = null) => setMeta((prev) => ({ ...prev, [filmKey]: serie ? { serie, at: Date.now() } : null }));
 
   // Eenmalig herstel van koppelingen aan een obscure naamgenoot door het
   // festivaljaar (Mud 2012 met 1 stem in plaats van Mud 2013). Alleen films

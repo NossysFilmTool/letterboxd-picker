@@ -56,6 +56,8 @@ async function fetchDetail(id, key) {
     append_to_response: 'credits,videos,recommendations,watch/providers,keywords,lists,release_dates',
   });
   const releaseTypes = new Set((d.release_dates?.results || []).flatMap((x) => (x.release_dates || []).map((y) => y.type)));
+  const jaar = d.release_date ? parseInt(d.release_date.slice(0, 4)) : null;
+  const eerste = eersteJaar(d);
   const dirCredit = d.credits?.crew?.find((c) => c.job === 'Director');
   const director = dirCredit?.name || null;
   const directorId = dirCredit?.id || null;
@@ -68,7 +70,10 @@ async function fetchDetail(id, key) {
     imdbId: d.imdb_id || null,
     at: Date.now(),
     title: d.title,
-    year: d.release_date ? parseInt(d.release_date.slice(0, 4)) : null,
+    year: jaar,
+    // Het jaar van de eerste vertoning (vaak een festival), als dat eerder
+    // was: Letterboxd noemt dat jaar, TMDB vaak het jaar van de bioscoop
+    ...(eerste && (!jaar || eerste < jaar) ? { eersteJaar: eerste } : {}),
     runtime: d.runtime || null,
     genres: (d.genres || []).map((g) => g.name),
     // 20, niet 10: TMDB zet de trefwoorden in willekeurige volgorde, en bij 10
@@ -120,10 +125,41 @@ export async function fetchStills(id, key, hoofd) {
     .map((b) => b.file_path);
 }
 
+const normTitel = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Het vroegste jaar uit alle releasedatums (premières en festivals tellen mee)
+function eersteJaar(d) {
+  const jaren = (d.release_dates?.results || [])
+    .flatMap((x) => (x.release_dates || []).map((y) => parseInt((y.release_date || '').slice(0, 4), 10)))
+    .filter((j) => j > 1800);
+  return jaren.length ? Math.min(...jaren) : null;
+}
+
+// Past de film bij het jaar dat Letterboxd noemt? Een jaar ernaast mag
+// (festival tegenover bioscoop), en ook de eerste vertoning telt.
+export const jaarKlopt = (m, want) => !want || [m?.year, m?.eersteJaar].some((j) => j && Math.abs(j - want) <= 1);
+
+// Letterboxd neemt ook miniseries op; die staan bij TMDB tussen de series,
+// niet tussen de films. Een serie met precies deze titel, uit dit jaar.
+export async function zoekSerie(naam, want, key) {
+  const titel = normTitel(naam);
+  if (!want || !titel) return null;
+  const jaarVan = (r) => (r.first_air_date ? parseInt(r.first_air_date.slice(0, 4), 10) : null);
+  const past = (r) => [r.name, r.original_name].some((t) => normTitel(t) === titel) && jaarVan(r) && Math.abs(jaarVan(r) - want) <= 1;
+  let s = await get('/search/tv', key, { query: naam, first_air_date_year: want, include_adult: 'false' });
+  let hit = (s.results || []).find(past);
+  if (!hit) {
+    s = await get('/search/tv', key, { query: naam, include_adult: 'false' });
+    hit = (s.results || []).find(past);
+  }
+  return hit ? { id: hit.id, naam: hit.name, jaar: jaarVan(hit), poster: hit.poster_path || null } : null;
+}
+// Filmdata van een serie: geen film, alleen wat de tool erover weet
+export const isSerie = (m) => !!m?.serie;
+
 // Een treffer met minder stemmen dan dit is verdacht als er een bekende film
 // met dezelfde titel een jaar ernaast bestaat (zie resolveFilm)
 export const FESTIVAL_DREMPEL = 100;
-const normTitel = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 // De veel bekendere film met dezelfde titel, een jaar voor of na het gevraagde
 // jaar: minstens 100 stemmen en tien keer zoveel als de huidige treffer.
 export function festivalAlternatief(results, film, huidigeStemmen = 0) {
@@ -169,7 +205,10 @@ export async function resolveFilm(film, key) {
     const s2 = await get('/search/movie', key, { query: film.name, include_adult: 'false' });
     results = s2.results || [];
   }
-  if (!results.length) return null;
+  if (!results.length) {
+    const serie = await zoekSerie(film.name, want, key).catch(() => null);
+    return serie ? { serie, at: Date.now() } : null;
+  }
 
   const yearOf = (r) => (r.release_date ? parseInt(r.release_date.slice(0, 4)) : null);
 
@@ -200,13 +239,16 @@ export async function resolveFilm(film, key) {
 
   if (!hit) return null;
   const meta = await fetchDetail(hit.id, key);
-  // Een twijfelgeval: het jaar wijkt meer dan 1 af van wat Letterboxd zegt.
-  // Letterboxd haalt zijn filmdata zelf uit TMDB, dus dan is het bijna altijd
-  // de verkeerde film (een remake, een naamgenoot). Een korte looptijd is geen
-  // signaal: Letterboxd heeft alleen films, en een korte film is gewoon een
-  // korte film. Een titelvergelijking doen we bewust NIET: TMDB levert vaak
-  // een net andere schrijfwijze voor dezelfde film.
-  if (meta && want && meta.year && Math.abs(meta.year - want) > 1) {
+  // Een twijfelgeval: het jaar wijkt meer dan 1 af van wat Letterboxd zegt,
+  // ook van de eerste vertoning. Letterboxd haalt zijn filmdata zelf uit
+  // TMDB, dus dan is het bijna altijd de verkeerde film (een remake, een
+  // naamgenoot), of een miniserie: die neemt Letterboxd ook op. Een korte
+  // looptijd is geen signaal: een korte film is gewoon een korte film. Een
+  // titelvergelijking doen we bewust NIET: TMDB levert vaak een net andere
+  // schrijfwijze voor dezelfde film.
+  if (meta && want && meta.year && !jaarKlopt(meta, want)) {
+    const serie = await zoekSerie(film.name, want, key).catch(() => null);
+    if (serie) return { serie, at: Date.now() };
     meta.yearMismatch = want;
     meta.mismatchType = 'year';
   }
@@ -217,10 +259,16 @@ export async function resolveFilm(film, key) {
 // vlaggetje voor korte films ('short') hebben: dat telt niet meer.
 export const jaarTwijfel = (m) => !!m?.yearMismatch && m.mismatchType !== 'short';
 
-// De regisseur(s) van een film, om naamgenoten uit elkaar te houden
-export async function fetchRegisseurs(id, key) {
-  const d = await get(`/movie/${id}/credits`, key);
-  return (d.crew || []).filter((c) => c.job === 'Director').map((c) => c.name).slice(0, 2);
+// Wat naamgenoten uit elkaar houdt: de regisseur(s), en het jaar van de
+// eerste vertoning (Letterboxd noemt vaak dat jaar)
+export async function fetchKandidaat(id, key) {
+  const d = await get(`/movie/${id}`, key, { append_to_response: 'credits,release_dates' });
+  const jaar = d.release_date ? parseInt(d.release_date.slice(0, 4), 10) : null;
+  const eerste = eersteJaar(d);
+  return {
+    regie: (d.credits?.crew || []).filter((c) => c.job === 'Director').map((c) => c.name).slice(0, 2),
+    eersteJaar: eerste && (!jaar || eerste < jaar) ? eerste : null,
+  };
 }
 
 export async function fetchDetailById(id, key) {

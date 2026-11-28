@@ -97,8 +97,9 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
   // Taal en bekendheid: uit de films die je hoog gaf als dat er genoeg zijn
   // (bewezen smaak), anders uit alles. Een grote watchlist vol wensen trok
   // het profiel anders richting obscuur, terwijl je favorieten bekender zijn.
-  const alleMetas = Object.values(meta).filter(Boolean);
-  const hoogMetas = ratedFilms.filter((f) => f.rating >= 4).map((f) => meta[f.key]).filter(Boolean);
+  // Alleen films: een tv-serie heeft geen filmdata
+  const alleMetas = Object.values(meta).filter((m) => m?.id);
+  const hoogMetas = ratedFilms.filter((f) => f.rating >= 4).map((f) => meta[f.key]).filter((m) => m?.id);
   const metas = profielUitFavorieten && hoogMetas.length >= 20 ? hoogMetas : alleMetas;
   const nonEn = metas.filter((m) => m.country && !['US', 'GB'].includes(m.country)).length;
   const votesSorted = metas.map((m) => m.votes).filter(Boolean).sort((a, b) => a - b);

@@ -4,7 +4,7 @@ import { testKey } from '../lib/tmdb.js';
 import { checkOmdbKey } from '../lib/omdb.js';
 import { SLUG } from '../lib/merk.js';
 import { DEFAULT_THEME_EMPHASIS } from '../lib/taste.js';
-import { REGIONS, DEFAULT_REGION, PROXY_URL, jaarTwijfel } from '../lib/tmdb.js';
+import { REGIONS, DEFAULT_REGION, PROXY_URL, jaarTwijfel, isSerie } from '../lib/tmdb.js';
 import { useT } from '../lib/i18n.js';
 import { exportAll, importAll, controleerBackup, clearAll, storageUsage, currentProfile, listProfiles, addProfile, switchProfile, deleteProfile } from '../lib/storage.js';
 import Foutlogboek from '../components/Foutlogboek.jsx';
@@ -76,6 +76,14 @@ export default function Instellingen({ app }) {
   const twijfel = [...new Map([...app.watchlist, ...(app.ratedFilms || []), ...(app.watchedFilms || [])]
     .filter((f) => f?.key && f.name && !app.ignoredSet?.has(f.key) && jaarTwijfel(app.meta[f.key]))
     .map((f) => [f.key, f])).values()];
+  // Tv-series op je watchlist (Letterboxd neemt miniseries op): de tool kiest
+  // ze niet, maar laat je ze wel zien
+  const series = app.watchlist.filter((f) => isSerie(app.meta[f.key]));
+  // Opnieuw ophalen: je watchlist, en de twijfelgevallen daarbuiten
+  const opnieuwOphalen = () => {
+    const opLijst = new Set(app.watchlist.map((f) => f.key));
+    app.startEnrich([...app.watchlist, ...twijfel.filter((f) => !opLijst.has(f.key))], true);
+  };
 
   const terugNaarStart = async () => {
     if (await bevestig(tr('setup.confirmClearData'), { ja: tr('setup.wisBieb'), gevaar: true })) app.resetLibrary();
@@ -252,7 +260,7 @@ export default function Instellingen({ app }) {
               {tr('setup.loaded', { watchlist: app.watchlist.length, seen: app.watchedLb.length, ratings: Object.keys(app.ratings).length, meta: Object.keys(app.meta).length, ext: Object.values(app.meta).filter((m) => m && m.ext).length })}
             </span>
             {app.tmdbKey && (
-              <button className="btn" onClick={() => app.startEnrich(app.watchlist, true)} disabled={app.enrich.running}>
+              <button className="btn" onClick={opnieuwOphalen} disabled={app.enrich.running}>
                 {app.enrich.running ? tr('setup.fetching') : tr('setup.fetchData')}
               </button>
             )}
@@ -261,7 +269,15 @@ export default function Instellingen({ app }) {
                 {tr('setup.wrongFilms', { count: twijfel.length })}
               </button>
             )}
+            {app.tmdbKey && series.length > 0 && (
+              <button className="btn" onClick={() => setPicker(series)} disabled={app.enrich.running}>
+                {tr('setup.seriesFilms', { count: series.length })}
+              </button>
+            )}
           </div>
+          {series.length > 0 && (
+            <p style={{ fontSize: 12.5, color: 'var(--fog-dim)', marginTop: 8 }}>{tr('setup.seriesHint')}</p>
+          )}
           {app.tmdbKey && app.watchlist.length > 0 && !twijfel.length && !app.enrich.running && (
             <p style={{ fontSize: 12.5, color: 'var(--fog-dim)', marginTop: 8 }}>{tr('setup.recheckHint')}</p>
           )}

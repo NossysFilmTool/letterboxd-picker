@@ -160,17 +160,36 @@ export function kiesVoordrachten(lijst, ruimte, { past = () => true, rnd = Math.
 
 const heeft = (meta, f, g) => (meta[f.key]?.genres || []).includes(g);
 
+// Hoeveel films in de pot elk genre heeft, het meest eerst
+function telGenres(pool, meta) {
+  const n = {};
+  pool.forEach((f) => (meta[f.key]?.genres || []).forEach((g) => { n[g] = (n[g] || 0) + 1; }));
+  return Object.entries(n).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+const alsOptie = ([g, c]) => ({ id: g, naam: g, n: c });
+
 // De genres op tafel: wat in de pot genoeg films heeft (liefst vijf, anders
 // drie), het meest eerst
 export function genreOpties(pool, meta, max = 8) {
-  const n = {};
-  pool.forEach((f) => (meta[f.key]?.genres || []).forEach((g) => { n[g] = (n[g] || 0) + 1; }));
-  const genoeg = Object.values(n).filter((c) => c >= 5).length >= 2 ? 5 : 3;
-  return Object.entries(n)
-    .filter(([, c]) => c >= genoeg)
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, max)
-    .map(([g, c]) => ({ id: g, naam: g, n: c }));
+  const geteld = telGenres(pool, meta);
+  const genoeg = geteld.filter(([, c]) => c >= 5).length >= 2 ? 5 : 3;
+  return geteld.filter(([, c]) => c >= genoeg).slice(0, max).map(alsOptie);
+}
+
+// Wat de gastheer zelf op tafel kan leggen: elk genre met minstens drie
+// films in de pot (genoeg voor een filmronde), ook buiten de grootste acht
+export function genreKeuze(pool, meta, min = 3) {
+  return telGenres(pool, meta).filter(([, c]) => c >= min).map(alsOptie);
+}
+
+// Wat er op tafel komt: de eigen keus van de gastheer, voor zover die in de
+// pot zit; anders (of als daar niets meer van over is) vanzelf de grootste
+export function genresOpTafel(pool, meta, gekozen = null) {
+  if (gekozen?.length) {
+    const eigen = genreKeuze(pool, meta).filter((g) => gekozen.includes(g.id));
+    if (eigen.length) return eigen;
+  }
+  return genreOpties(pool, meta);
 }
 
 // Een stem is [1e keus, 2e keus], elk een id of null. Tik je 1e of 2e bij

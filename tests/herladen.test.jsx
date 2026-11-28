@@ -196,16 +196,29 @@ describe('Verkeerde films opsporen', () => {
     { id: 111, title: 'Leviathan', release_date: '1989-03-17', poster_path: null, vote_average: 5.9, vote_count: 20000, original_language: 'en' },
     { id: 222, title: 'Leviathan', original_title: 'Левиафан', release_date: '2014-09-25', poster_path: null, vote_average: 7.6, vote_count: 900, original_language: 'ru' },
   ] };
-  let vragen;
+  // De nep-TMDB: films, series (per zoekterm), en per film de regie en de
+  // eerste vertoning
+  let vragen, series, extraFilms, premieres;
   beforeEach(() => {
     cleanup(); seed();
-    vragen = [];
+    vragen = []; series = {}; extraFilms = []; premieres = {};
+    const antwoord = (d) => ({ ok: true, status: 200, json: async () => d });
     global.fetch = async (url) => {
       const u = String(url);
       vragen.push(u);
-      if (u.includes('/search/movie')) return { ok: true, status: 200, json: async () => (u.includes('query=Leviafan') ? { results: [] } : zoekRes) };
-      if (u.includes('/credits')) return { ok: true, status: 200, json: async () => ({ crew: [{ job: 'Director', name: u.includes('/222/') ? 'Andrey Zvyagintsev' : 'George P. Cosmatos' }] }) };
-      return { ok: true, status: 200, json: async () => ({}) };
+      const q = new URL(u).searchParams.get('query');
+      if (u.includes('/search/tv')) return antwoord({ results: series[q] || [] });
+      if (u.includes('/search/movie')) return antwoord(q === 'Leviafan' ? { results: [] } : { results: [...zoekRes.results, ...extraFilms] });
+      const film = u.match(/\/movie\/(\d+)\?/);
+      if (film && u.includes('append_to_response=credits')) {
+        const id = +film[1];
+        return antwoord({
+          id, title: 'Film', release_date: '2016-01-01',
+          credits: { crew: [{ job: 'Director', name: id === 222 ? 'Andrey Zvyagintsev' : 'George P. Cosmatos' }] },
+          release_dates: { results: premieres[id] ? [{ iso_3166_1: 'IT', release_dates: [{ release_date: premieres[id], type: 1 }] }] : [] },
+        });
+      }
+      return antwoord({});
     };
     const meta = JSON.parse(localStorage.getItem('picker.meta'));
     // Stalker staat op de verkeerde film; Close is een korte film met een oud vlaggetje
@@ -292,5 +305,106 @@ describe('Verkeerde films opsporen', () => {
     // niets gevonden (de nep-TMDB kent niets): alles staat er nog, met scores
     expect(na['whiplash|2014']).toMatchObject({ id: 4242, handmatig: true, ext: { imdb: 8.5 } });
     expect(na['aftersun|2022']).toMatchObject({ id: 1000, ext: { imdb: 7.8 } });
+  });
+
+  it('een miniserie herkent de tool, en een première in het jaar van Letterboxd is geen twijfel', async () => {
+    const { resolveFilm } = await import('../src/lib/tmdb.js');
+    const antwoord = (d) => ({ ok: true, status: 200, json: async () => d });
+    let tvGezocht = 0;
+    global.fetch = async (url) => {
+      const u = String(url);
+      const q = new URL(u).searchParams.get('query');
+      if (u.includes('/search/tv')) {
+        tvGezocht++;
+        return antwoord({ results: q === '11.22.63' ? [{ id: 64464, name: '11.22.63', original_name: '11.22.63', first_air_date: '2016-02-15', poster_path: '/s.jpg' }] : [] });
+      }
+      if (u.includes('/search/movie')) {
+        if (q === '11.22.63') return antwoord({ results: [{ id: 9, title: '11-22-63: The Day the Nation Cried', release_date: '1989-11-22', vote_count: 2 }] });
+        if (q === 'The Last of Us') return antwoord({ results: [{ id: 408417, title: 'The Last of Us', release_date: '2018-08-22', vote_count: 12 }] });
+        if (q === 'Leviathan') return antwoord({ results: [{ id: 111, title: 'Leviathan', release_date: '1989-03-17', vote_count: 20000 }] });
+      }
+      if (u.includes('/movie/9?')) return antwoord({ id: 9, title: '11-22-63: The Day the Nation Cried', release_date: '1989-11-22' });
+      if (u.includes('/movie/111?')) return antwoord({ id: 111, title: 'Leviathan', release_date: '1989-03-17' });
+      if (u.includes('/movie/408417?')) {
+        return antwoord({ id: 408417, title: 'The Last of Us', release_date: '2018-08-22', release_dates: { results: [
+          { iso_3166_1: 'FR', release_dates: [{ release_date: '2018-08-22T00:00:00.000Z', type: 3 }] },
+          { iso_3166_1: 'IT', release_dates: [{ release_date: '2016-09-07T00:00:00.000Z', type: 1, note: 'Venice' }] },
+        ] } });
+      }
+      return antwoord({});
+    };
+    // een serie met precies deze titel en dit jaar: geen naamgenoot eraan
+    expect(await resolveFilm({ name: '11.22.63', year: 2016 }, 'k')).toMatchObject({ serie: { id: 64464, naam: '11.22.63', jaar: 2016, poster: '/s.jpg' } });
+    // TMDB zegt 2018, maar de film draaide in 2016 al in Venetië
+    tvGezocht = 0;
+    const tlou = await resolveFilm({ name: 'The Last of Us', year: 2016 }, 'k');
+    expect(tlou).toMatchObject({ id: 408417, year: 2018, eersteJaar: 2016 });
+    expect(tlou.yearMismatch).toBeUndefined();
+    expect(tvGezocht).toBe(0);
+    // een echte naamgenoot, geen serie: blijft een twijfelgeval
+    expect(await resolveFilm({ name: 'Leviathan', year: 2014 }, 'k')).toMatchObject({ id: 111, yearMismatch: 2014, mismatchType: 'year' });
+  });
+
+  it('een tv-serie komt niet in de pot en telt niet mee in je smaak', async () => {
+    const { filterPot } = await import('../src/lib/avondFilters.js');
+    const pot = [{ key: 'serie|2021' }, { key: 'film|2020' }, { key: 'onbekend|2019' }];
+    const meta = { 'serie|2021': { serie: { id: 1, naam: 'Serie', jaar: 2021 }, at: 1 }, 'film|2020': { id: 5, runtime: 100 } };
+    expect(filterPot(pot, meta, {}, () => null).map((f) => f.key)).toEqual(['film|2020', 'onbekend|2019']);
+  });
+
+  it('de zoeker zegt het als het een serie is, en Hoort niet onthoudt de serie', async () => {
+    series['Petite maman'] = [{ id: 77, name: 'Petite maman', original_name: 'Petite maman', first_air_date: '2021-03-01', poster_path: null }];
+    render(<App />);
+    fireEvent.click(screen.getAllByLabelText('Setup')[0]);
+    fireEvent.click(screen.getByText(/afwijkend jaar/));
+    await screen.findByLabelText(/Kies Leviathan \(2014\)/);
+    expect(screen.queryByText(/Dit is een tv-serie/)).toBeNull(); // Stalker is een film
+    fireEvent.click(screen.getByText('Sla over'));
+    expect(await screen.findByText('Dit is een tv-serie: Petite maman uit 2021. Letterboxd neemt miniseries op, maar deze tool kiest films. Kies Hoort niet op mijn filmlijst, of zoek hieronder toch een film.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Hoort niet op mijn filmlijst'));
+    expect(await screen.findByText('1 film met afwijkend jaar, kies de juiste')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('picker.meta'))['petite maman|2021']).toMatchObject({ serie: { id: 77, jaar: 2021 } });
+  });
+
+  it('Setup: tv-series op je watchlist apart, en eraf met Hoort niet', async () => {
+    const meta = JSON.parse(localStorage.getItem('picker.meta'));
+    meta['first cow|2019'] = { serie: { id: 88, naam: 'First Cow', jaar: 2019, poster: null }, at: Date.now() };
+    localStorage.setItem('picker.meta', JSON.stringify(meta));
+    render(<App />);
+    fireEvent.click(screen.getAllByLabelText('Setup')[0]);
+    expect(screen.getByText(/Tv-series kiest de tool niet/)).toBeTruthy();
+    fireEvent.click(screen.getByText('1 tv-serie op je watchlist'));
+    expect(await screen.findByText(/Dit is een tv-serie: First Cow uit 2019/)).toBeTruthy();
+    expect(screen.queryByText('Deze klopt')).toBeNull(); // er hangt geen film aan
+    fireEvent.click(screen.getByText('Hoort niet op mijn filmlijst'));
+    await waitFor(() => expect(screen.queryByText('1 tv-serie op je watchlist')).toBeNull());
+    expect(JSON.parse(localStorage.getItem('picker.ignored'))).toEqual(['first cow|2019']);
+  });
+
+  it('de zoeker toont de première, verbergt taal xx, en zet de huidige koppeling vooraan', async () => {
+    const meta = JSON.parse(localStorage.getItem('picker.meta'));
+    meta['whiplash|2014'] = { ...meta['whiplash|2014'], id: 333, year: 2016, yearMismatch: 2014, mismatchType: 'year' };
+    delete meta['stalker|1979'].yearMismatch;
+    delete meta['petite maman|2021'];
+    localStorage.setItem('picker.meta', JSON.stringify(meta));
+    extraFilms = [{ id: 333, title: 'Whiplash', release_date: '2016-01-01', poster_path: null, vote_count: 12, original_language: 'xx' }];
+    premieres[333] = '2014-01-16T00:00:00.000Z';
+    render(<App />);
+    fireEvent.click(screen.getAllByLabelText('Setup')[0]);
+    fireEvent.click(screen.getByText('1 film met afwijkend jaar, kies de juiste'));
+    expect(await screen.findByText('Deze film ging in 2014 in première, het jaar dat Letterboxd noemt. De koppeling klopt dus vrijwel zeker.')).toBeTruthy();
+    const tegels = screen.getAllByRole('button', { name: /^Kies / });
+    expect(tegels[0].getAttribute('aria-label')).toBe('Kies Whiplash (2016)');
+    expect(tegels[0].textContent).toContain('2016 (première 2014), 12 stemmen');
+    expect(tegels[0].textContent).not.toContain('XX');
+    expect(screen.queryByText(/Geen film uit 2014/)).toBeNull();
+  });
+
+  it('geen film uit het jaar van Letterboxd: dat zegt de zoeker', async () => {
+    render(<App />);
+    fireEvent.click(screen.getAllByLabelText('Setup')[0]);
+    fireEvent.click(screen.getByText(/afwijkend jaar/));
+    // Stalker 1979: de Leviathans zijn van 1989 en 2014
+    expect(await screen.findByText('Geen film uit 1979 met deze titel. Zoek op een andere titel, of kies Hoort niet op mijn filmlijst als het geen film is.')).toBeTruthy();
   });
 });

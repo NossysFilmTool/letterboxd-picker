@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../lib/i18n.js';
 import { IMG, getRegion, fetchDetailById } from '../lib/tmdb.js';
 import { useLS, leesOpslag, filmKey } from '../lib/storage.js';
@@ -6,7 +6,7 @@ import { usePoll } from '../lib/usePoll.js';
 import { useFilmkleur } from '../lib/filmkleur.js';
 import {
   haalZaal, zetZaal, standZaal, zetVraag, doeMee, stuurStem, stemRij, nieuwToken, doetMee, keuzesIn,
-  genreOpties, genreBasis, uitslagGenre, kiesFilms, uitslagFilm, filmVoorZaal, voordrachtenPerFilm, kiesVoordrachten,
+  genreOpties, genreKeuze, genresOpTafel, genreBasis, uitslagGenre, kiesFilms, uitslagFilm, filmVoorZaal, voordrachtenPerFilm, kiesVoordrachten,
 } from '../lib/zaalstemming.js';
 import { zoekAanraders, onthoudGetoond, dienstIdsVoor } from '../lib/aanraders.js';
 import { vraagTweedeMening } from '../lib/omdb.js';
@@ -33,8 +33,9 @@ const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
 //   mogen hun Letterboxd laten meetellen, met gezienWeg (wat iemand al zag
 //   valt af) en smaakMee (hun smaak weegt mee); voordragen: hoeveel films
 //   gasten zelf op tafel kunnen zetten (0 tot 3); vanzelf: een ronde sluit
-//   vanzelf als iedereen gestemd heeft
-const SPEL = { genreRonde: true, lijst: 5, aanraders: 3, gasten: true, gezienWeg: true, smaakMee: true, voordragen: 0, vanzelf: true };
+//   vanzelf als iedereen gestemd heeft; genres: de genres die de gastheer
+//   zelf op tafel legt (null: vanzelf de grootste)
+const SPEL = { genreRonde: true, lijst: 5, aanraders: 3, gasten: true, gezienWeg: true, smaakMee: true, voordragen: 0, vanzelf: true, genres: null };
 // Wie de aanraders eerder uitzette (de oude schakelaar), houdt ze uit
 const spelVan = (bewaard) => ({ ...SPEL, aanraders: leesOpslag('zaalAanraders', true) === false ? 0 : SPEL.aanraders, ...(bewaard || {}) });
 // Heeft iedereen gestemd, dan sluit de ronde vanzelf na SLUIT_MS; heeft
@@ -54,6 +55,14 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
   const [spelBewaard, setSpelBewaard] = useLS('zaalOpties', null);
   const spel = spelVan(spelBewaard);
   const zetSpel = (k, v) => setSpelBewaard((oud) => ({ ...spelVan(oud), [k]: v }));
+  // De genres voor de genreronde: wat er kan, wat er vanzelf ligt, en wat er
+  // nu op tafel ligt. Is de eigen keus gelijk aan vanzelf, dan weer vanzelf.
+  const genreSleutel = JSON.stringify(spel.genres);
+  const genresKunnen = useMemo(() => genreKeuze(pool, meta), [pool, meta]);
+  const genresVanzelf = useMemo(() => genreOpties(pool, meta).map((g) => g.id), [pool, meta]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const genresNu = useMemo(() => genresOpTafel(pool, meta, spel.genres), [pool, meta, genreSleutel]);
+  const zetGenres = (lijst) => zetSpel('genres', lijst.length === genresVanzelf.length && lijst.every((g) => genresVanzelf.includes(g)) ? null : lijst);
   const [gasten, setGasten] = useState({}); // { naam: { v, n } }: wie de eigen Letterboxd meetelt
   const [lbKan, setLbKan] = useState(true); // false: de Worker kent het meetellen nog niet
   const [voordrachten, setVoordrachten] = useState({}); // { naam: film }: wat gasten voordragen
@@ -315,7 +324,7 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
 
   // Zonder genreronde (of met te weinig genres in de pot): meteen de films
   const naarGenres = (r) => {
-    const opties = genreOpties(pool, meta);
+    const opties = genresOpTafel(pool, meta, spel.genres);
     return spel.genreRonde && opties.length >= 2 ? zet({ fase: 'genre', ronde: r, opties }) : naarFilms({ namen: [], wijze: 'vrij' }, r);
   };
 
@@ -525,7 +534,7 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
                 placeholder={tr('zaal.tNaamPlaceholder')} aria-label={tr('zaal.jouwNaam')} />
             )}
           </div>
-          <ZaalSpel spel={spel} zetSpel={zetSpel} lbKan={lbKan} vdKan={vdKan} />
+          <ZaalSpel spel={spel} zetSpel={zetSpel} lbKan={lbKan} vdKan={vdKan} genres={genresKunnen} opTafel={genresNu} zetGenres={zetGenres} />
           <button type="button" className="btn primary big zs-begin" onClick={begin} disabled={bezig || zoekt || aantal < 1} data-uitleg="zaal-begin" data-uitleg-n={aantal}>
             {aantal ? tr('zaal.begin', { count: aantal }) : tr('zaal.wachtOpSpelers')}
           </button>
@@ -652,8 +661,10 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
 
 // Zo speelt de zaal: wat de gastheer kiest voor de avond begint. Onthouden
 // op dit toestel; elke rij is een keuze, alles staat open.
-function ZaalSpel({ spel, zetSpel, lbKan, vdKan }) {
+function ZaalSpel({ spel, zetSpel, lbKan, vdKan, genres = [], opTafel = [], zetGenres }) {
   const { t: tr } = useT();
+  const ligt = new Set(opTafel.map((g) => g.id));
+  const wissel = (id) => zetGenres(ligt.has(id) ? [...ligt].filter((g) => g !== id) : [...ligt, id]);
   const rij = (label, inhoud) => (
     <div className="af-rij">
       <span className="af-label">{label}</span>
@@ -669,6 +680,19 @@ function ZaalSpel({ spel, zetSpel, lbKan, vdKan }) {
           <Chip aan={!spel.genreRonde} onClick={() => zetSpel('genreRonde', false)}>{tr('zaal.spelGenreNee')}</Chip>
         </>
       ))}
+      {spel.genreRonde && genres.length > 1 && (
+        <>
+          {rij(tr('zaal.spelOpTafel'), (
+            <>
+              <Chip aan={!spel.genres} onClick={() => zetSpel('genres', null)}>{tr('zaal.spelGenresVanzelf')}</Chip>
+              {genres.map((g) => (
+                <Chip key={g.id} aan={ligt.has(g.id)} onClick={() => wissel(g.id)} label={tr('zaal.spelGenreN', { genre: g.naam, count: g.n })}>{g.naam}</Chip>
+              ))}
+            </>
+          ))}
+          <p className="zs-spel-noot">{tr(opTafel.length < 2 ? 'zaal.spelGenresTeWeinig' : 'zaal.spelGenresUitleg')}</p>
+        </>
+      )}
       {rij(tr('zaal.spelLijst'), [3, 4, 5].map((n) => (
         <Chip key={n} aan={spel.lijst === n} onClick={() => zetSpel('lijst', n)} label={tr('zaal.nFilms', { count: n })}>{n}</Chip>
       )))}

@@ -839,6 +839,107 @@ describe('Zaalstemming', () => {
     }
   });
 
+  it('genres op tafel: vanzelf de grootste acht, en de gastheer kan elk genre met drie films erbij leggen', async () => {
+    const { genreOpties, genreKeuze, genresOpTafel } = await import('../src/lib/zaalstemming.js');
+    // negen genres met elk minstens vijf films; Familie is de kleinste
+    const namen = ['Drama', 'Komedie', 'Thriller', 'Romantiek', 'Misdaad', 'Horror', 'Documentaire', 'Avontuur', 'Familie'];
+    const pool = []; const meta = {};
+    namen.forEach((g, i) => {
+      for (let j = 0; j < 14 - i; j++) { const key = `${g}${j}`; pool.push({ key }); meta[key] = { genres: [g] }; }
+    });
+    ['w1', 'w2', 'w3'].forEach((key) => { pool.push({ key }); meta[key] = { genres: ['Western'] }; });
+    expect(genreOpties(pool, meta).map((g) => g.id)).not.toContain('Familie');
+    expect(genreKeuze(pool, meta).map((g) => g.id)).toEqual([...namen, 'Western']);
+    expect(genreKeuze(pool, meta).find((g) => g.id === 'Familie')).toEqual({ id: 'Familie', naam: 'Familie', n: 6 });
+    // de eigen keus, het meest eerst; wat niet (meer) in de pot zit, valt weg
+    expect(genresOpTafel(pool, meta, ['Familie', 'Western', 'Sciencefiction']).map((g) => g.id)).toEqual(['Familie', 'Western']);
+    // niets van de eigen keus over: weer vanzelf
+    expect(genresOpTafel(pool, meta, ['Sciencefiction'])).toEqual(genreOpties(pool, meta));
+    expect(genresOpTafel(pool, meta, null)).toEqual(genreOpties(pool, meta));
+  });
+
+  it('het scherm: de gastheer legt zelf Familie op tafel, en de genreronde krijgt precies die genres', async () => {
+    const { SESSIONS } = nepKV();
+    global.fetch = via(await laadWorker(), { SESSIONS, TMDB_KEY: 'x' });
+    const { doeMee, haalZaal } = await import('../src/lib/zaalstemming.js');
+    // Drama 6 en Misdaad 5 liggen vanzelf op tafel; Familie (3) niet
+    const meta = JSON.parse(localStorage.getItem('picker.meta'));
+    const genres = {
+      'aftersun|2022': ['Drama', 'Familie', 'Misdaad'], 'la haine|1995': ['Drama', 'Misdaad'], 'stalker|1979': ['Drama', 'Misdaad'],
+      'whiplash|2014': ['Drama', 'Misdaad', 'Familie'], 'first cow|2019': ['Drama', 'Misdaad', 'Familie'], 'close|2022': ['Drama'],
+    };
+    Object.entries(genres).forEach(([k, g]) => { meta[k].genres = g; });
+    localStorage.setItem('picker.meta', JSON.stringify(meta));
+    try {
+      render(<App />);
+      fireEvent.click(screen.getAllByLabelText('Filmavond')[0]);
+      fireEvent.click(screen.getByText('Open de zaal'));
+      expect(await screen.findByText('Pak je telefoon')).toBeTruthy();
+      const code = document.querySelector('.zs-code').textContent;
+      const spel = screen.getByRole('group', { name: 'Zo speelt de zaal' });
+      const knop = (naam) => within(spel).getByRole('button', { name: naam });
+      expect(knop('Vanzelf').getAttribute('aria-pressed')).toBe('true');
+      expect(knop('Drama, 6 films in de pot').getAttribute('aria-pressed')).toBe('true');
+      expect(knop('Misdaad, 5 films in de pot').getAttribute('aria-pressed')).toBe('true');
+      expect(knop('Familie, 3 films in de pot').getAttribute('aria-pressed')).toBe('false');
+      expect(within(spel).queryByRole('button', { name: /^Muziek/ })).toBeNull(); // maar één film
+      expect(spel.textContent).toContain('Vanzelf liggen de grootste genres op tafel, tot acht.');
+
+      // Familie erbij, Misdaad eraf: dit toestel onthoudt het
+      fireEvent.click(knop('Familie, 3 films in de pot'));
+      fireEvent.click(knop('Misdaad, 5 films in de pot'));
+      expect(knop('Vanzelf').getAttribute('aria-pressed')).toBe('false');
+      expect(JSON.parse(localStorage.getItem('picker.zaalOpties')).genres).toEqual(['Drama', 'Familie']);
+      // nog eentje eraf: dan te weinig voor een genreronde, en dat staat erbij
+      fireEvent.click(knop('Drama, 6 films in de pot'));
+      expect(spel.textContent).toContain('Kies er minstens twee.');
+      fireEvent.click(knop('Drama, 6 films in de pot'));
+
+      await doeMee(code, 'Anna', tA);
+      await peil();
+      fireEvent.click(await screen.findByText('Begin met 1 speler'));
+      await waitFor(async () => expect((await haalZaal(code)).fase).toBe('genre'));
+      expect((await haalZaal(code)).opties).toEqual([
+        { id: 'Drama', naam: 'Drama', n: 6 },
+        { id: 'Familie', naam: 'Familie', n: 3 },
+      ]);
+    } finally {
+      delete global.fetch;
+      delete document.hidden;
+    }
+  });
+
+  it('het scherm: Vanzelf zet de genres terug, en wie precies de grootste kiest, staat ook op vanzelf', async () => {
+    const { kv, SESSIONS } = nepKV();
+    global.fetch = via(await laadWorker(), { SESSIONS, TMDB_KEY: 'x' });
+    const meta = JSON.parse(localStorage.getItem('picker.meta'));
+    ['aftersun|2022', 'whiplash|2014', 'first cow|2019'].forEach((k) => { meta[k].genres = [...meta[k].genres, 'Familie']; });
+    ['la haine|1995', 'stalker|1979', 'close|2022'].forEach((k) => { meta[k].genres = [...meta[k].genres, 'Misdaad']; });
+    localStorage.setItem('picker.meta', JSON.stringify(meta));
+    localStorage.setItem('picker.zaalOpties', JSON.stringify({ genres: ['Familie', 'Drama'] }));
+    try {
+      render(<App />);
+      fireEvent.click(screen.getAllByLabelText('Filmavond')[0]);
+      fireEvent.click(screen.getByText('Open de zaal'));
+      expect(await screen.findByText('Pak je telefoon')).toBeTruthy();
+      expect(kv.size).toBeGreaterThan(0);
+      const spel = screen.getByRole('group', { name: 'Zo speelt de zaal' });
+      const knop = (naam) => within(spel).getByRole('button', { name: naam });
+      // de eigen keus van vorige keer
+      expect(knop('Misdaad, 3 films in de pot').getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(knop('Vanzelf'));
+      expect(JSON.parse(localStorage.getItem('picker.zaalOpties')).genres).toBeNull();
+      expect(knop('Misdaad, 3 films in de pot').getAttribute('aria-pressed')).toBe('true');
+      // zelf iets weg en weer terug: dat is gewoon weer vanzelf
+      fireEvent.click(knop('Familie, 3 films in de pot'));
+      expect(knop('Vanzelf').getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(knop('Familie, 3 films in de pot'));
+      expect(knop('Vanzelf').getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      delete global.fetch;
+    }
+  });
+
   it('het scherm: zo speelt de zaal kies je vooraf, en wat een gast met Letterboxd al zag komt niet op tafel', async () => {
     const { kv, SESSIONS } = nepKV();
     global.fetch = via(await laadWorker(), { SESSIONS, TMDB_KEY: 'x' });
