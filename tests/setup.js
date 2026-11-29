@@ -14,6 +14,13 @@ registerDict('en', en);
 // findBy en waitFor: een paar seconden, niet één (zie vite.config.js)
 configure({ asyncUtilTimeout: 5000 });
 
+// Geen echt netwerk in de tests: de tool haalt nu vanzelf filmdata op die
+// ontbreekt, en dat mag nooit naar TMDB of de echte Worker. Een test die
+// fetch nodig heeft, zet zijn eigen nep-fetch.
+const echteFetch = globalThis.fetch;
+const geenNetwerk = async (url) => { throw new Error(`GEEN_NETWERK_IN_TESTS ${String(url).slice(0, 60)}`); };
+
 beforeEach(() => {
   if (typeof window !== 'undefined') window.history.replaceState(null, '', '/');
+  if (!globalThis.fetch || globalThis.fetch === echteFetch) globalThis.fetch = geenNetwerk;
 });

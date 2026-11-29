@@ -52,8 +52,8 @@ jobs:
         run: npm test
       # De instellingen van de Worker. De naam is die uit PROXY_URL; het
       # KV-id komt uit een secret, zodat het niet in de repo staat. keep_vars
-      # laat variabelen uit het Cloudflare-dashboard staan, en de geheime
-      # TMDB_KEY blijft sowieso staan.
+      # laat variabelen uit het Cloudflare-dashboard staan (SITE_URL,
+      # ALLOWED_ORIGINS), en de geheime TMDB_KEY blijft sowieso staan.
       - name: Wrangler-instellingen
         if: steps.klaar.outputs.ja == '1'
         env:
@@ -69,6 +69,13 @@ jobs:
           [[kv_namespaces]]
           binding = "SESSIONS"
           id = "$KV"
+
+          # De rate-drempel per IP, per datacenter voor alle instanties samen
+          [[unsafe.bindings]]
+          name = "RATE_LIMITER"
+          type = "ratelimit"
+          namespace_id = "1001"
+          simple = { limit = 2000, period = 60 }
           TOML
       - name: Deploy
         if: steps.klaar.outputs.ja == '1'

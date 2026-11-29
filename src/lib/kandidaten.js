@@ -6,6 +6,7 @@ import { maakHerkenner } from './gezien.js';
 import { kenmerken, scoorMetModel, modelGeldig, STRAF_GEWICHT } from './kenmerken.js';
 import { beoordeelCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
 import { getLang } from './i18n.js';
+import { themaNamen } from './trefwoorden.js';
 import { buildTaste, matchScore } from './taste.js';
 import { plekGewicht, rangschikRegisseurs, pastInOeuvre, sorteerOpSterkte } from './rows.js';
 import { degelijk } from './foryou.js';
@@ -200,8 +201,9 @@ export function scoorKandidaten({
     else if (opgeblazen) redenen = [...redenen, uitleg(opgeblazen === 'publiek' ? 'verken.opgeblazenPubliek' : 'verken.opgeblazenImdb', { cijfer: getLang() === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote) })];
     // Via de thema-jacht gevonden en de score gaf zelf geen thema-reden
     // (light-object zonder keywords): leg het alsnog uit.
-    if (r.viaTheme?.length && !redenen.some((x) => /thema/i.test(x))) {
-      redenen = [uitleg('verken.foundOnThemes', { themes: r.viaTheme.slice(0, 3).join(', ') }), ...redenen];
+    const viaThemas = themaNamen(r.viaTheme, 3);
+    if (viaThemas.length && !redenen.some((x) => /thema/i.test(x))) {
+      redenen = [uitleg('verken.foundOnThemes', { themes: viaThemas.join(', ') }), ...redenen];
     }
     if (a) redenen = [...redenen, uitleg('verken.antiReason', { names: a.namen.join(', ') })];
     let match = m.score;

@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import { Clapperboard, Check, ArrowLeft } from 'lucide-react';
-import { IMG } from '../lib/tmdb.js';
+import { IMG, genreNaam, isSerie } from '../lib/tmdb.js';
 import { appScore, fmtScore } from '../lib/pick.js';
 import { useT } from '../lib/i18n.js';
 import Winner from '../components/Winner.jsx';
@@ -188,16 +188,20 @@ export default function Bieb({ app }) {
     const m = meta[f.key];
     const ns = appScore(m);
     const eigen = ratings[f.key] ?? f.rating; // ratedFilms dragen hun rating zelf mee
+    // Een tv-serie op je lijst: met zijn eigen poster, en dat het een serie is
+    const serie = isSerie(m) ? m.serie : null;
+    const poster = m?.poster || serie?.poster;
     return (
       <button key={f.key} type="button" className="archief-film" data-uitleg="archief-film" style={{ opacity: busyKey === f.key ? 0.6 : 1 }} onClick={() => open(f)}
         aria-label={tr('common.openAria', { title: `${f.name}${f.year ? ` (${f.year})` : ''}` })} disabled={busyKey !== null}>
         <div className="poster">
-          {m?.poster ? <img src={IMG(m.poster, 'w342')} alt="" loading={i > 11 ? 'lazy' : undefined} /> : <Clapperboard size={20} strokeWidth={1.4} aria-hidden="true" />}
+          {poster ? <img src={IMG(poster, 'w342')} alt="" loading={i > 11 ? 'lazy' : undefined} /> : <Clapperboard size={20} strokeWidth={1.4} aria-hidden="true" />}
           {scope === 'watchlist' && seenSet.has(f.key) && <span className="badge-seen" title={tr('common.seen')}><Check size={11} strokeWidth={3} /></span>}
         </div>
         <span className="archief-film-titel" aria-hidden="true">{busyKey === f.key ? tr('common.loading') : f.name}</span>
         <span className="archief-film-sub" aria-hidden="true">
           <span>{f.year || ''}</span>
+          {serie && <span className="archief-serie">{tr('bieb.serie')}</span>}
           {scope === 'gezien' && eigen != null
             ? <span className="eigen">★ {fmtScore(eigen)}</span>
             : ns != null ? <span>{fmtScore(ns)}</span> : null}
@@ -245,8 +249,8 @@ export default function Bieb({ app }) {
       <p className="filterzin" data-uitleg="filterzin">
         {tr('bieb.zToon')}{' '}
         <Zinwoord anker="archief-genre" label={tr('bieb.genreLabel')} value={genre} onChange={setGenre}
-          tekst={genre ? genre.toLowerCase() : tr('bieb.zAlleGenres')}
-          opties={[['', tr('bieb.zAlleGenres')], ...genresAvail.map((g) => [g, g])]} />
+          tekst={genre ? genreNaam(genre).toLowerCase() : tr('bieb.zAlleGenres')}
+          opties={[['', tr('bieb.zAlleGenres')], ...genresAvail.map((g) => [g, genreNaam(g)])]} />
         {' '}{tr('bieb.zUit')}{' '}
         <Zinwoord label={tr('bieb.periodLabel')} value={decade} onChange={(v) => setDecade(v === '' ? '' : +v)}
           tekst={decade === '' ? tr('bieb.zAlleJaren') : tr('bieb.zJaren', { era: String(decade).slice(2) })}

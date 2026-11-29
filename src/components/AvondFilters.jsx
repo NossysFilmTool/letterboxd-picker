@@ -1,5 +1,6 @@
 import { RotateCcw } from 'lucide-react';
 import { useT, decimaal } from '../lib/i18n.js';
+import { genreNaam } from '../lib/tmdb.js';
 import { metStandaard, afwijkend, wisselGenre, STANDAARD_FILTERS } from '../lib/avondFilters.js';
 
 export function Chip({ aan, onClick, children, className = '', title, label, disabled }) {
@@ -61,7 +62,7 @@ export default function AvondFilters({ filters, onChange, aantal, genres, decenn
             <span className="af-label">{tr('avond.fZinIn')}</span>
             <div className="af-chips">
               {genres.map((g) => (
-                <Chip key={g} aan={f.genres.includes(g)} onClick={() => onChange(wisselGenre(f, 'genres', g))}>{g}</Chip>
+                <Chip key={g} aan={f.genres.includes(g)} onClick={() => onChange(wisselGenre(f, 'genres', g))}>{genreNaam(g)}</Chip>
               ))}
             </div>
           </div>
@@ -70,7 +71,7 @@ export default function AvondFilters({ filters, onChange, aantal, genres, decenn
             <div className="af-chips">
               {genres.map((g) => (
                 <Chip key={g} aan={f.nietGenres.includes(g)} className={f.nietGenres.includes(g) ? 'niet' : ''}
-                  label={tr('avond.fNietAria', { genre: g })} onClick={() => onChange(wisselGenre(f, 'nietGenres', g))}>{g}</Chip>
+                  label={tr('avond.fNietAria', { genre: genreNaam(g) })} onClick={() => onChange(wisselGenre(f, 'nietGenres', g))}>{genreNaam(g)}</Chip>
               ))}
             </div>
           </div>

@@ -614,6 +614,52 @@ describe('Zaalstemming', () => {
     }
   });
 
+  it('de telefoon: een film aantikken opent het filmblad met het verhaal, de stem blijft zoals hij was', async () => {
+    const { kv, SESSIONS } = nepKV();
+    const w = await laadWorker();
+    const env = { SESSIONS, TMDB_KEY: 'x' };
+    const vraag = vraagAan(w, env);
+    const detail = {
+      ...tmdbFilm(501, 'Xanadu', 2000, { director: 'Robert Greenwald', genres: ['Music', 'Family'] }),
+      overview: 'A roller disco musical.',
+      translations: { translations: [{ iso_639_1: 'nl', data: { overview: 'Een musical op rolschaatsen.' } }] },
+    };
+    global.fetch = via(w, env, (u) => (u.includes('/movie/501') ? detail : null));
+    const { code, geheim } = await (await vraag('/zaal/new', {})).json();
+    const films = [
+      { key: 'x|2000', name: 'Xanadu', year: 2000, id: 501, runtime: 96, trailer: 'trailerXX1', score: 7.1 },
+      { key: 'y|2001', name: 'Yi Yi', year: 2001, id: 502, runtime: 173, trailer: null, score: 8.1 },
+    ];
+    try {
+      localStorage.clear();
+      localStorage.setItem('picker.settings', JSON.stringify({ lang: 'nl' }));
+      history.pushState({}, '', `?zaal=${code}`);
+      render(<App />);
+      fireEvent.change(await screen.findByLabelText('Je naam'), { target: { value: 'Pim' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Doe mee' }));
+      expect(await screen.findByText('Je zit erin, Pim.')).toBeTruthy();
+      await vraag(`/zaal/${code}/zet`, { geheim, staat: { fase: 'film', ronde: 1, genre: { namen: [], wijze: 'vrij' }, films } });
+      await peil();
+      expect(await screen.findByText('Welke wil jij zien?')).toBeTruthy();
+      expect(screen.getAllByText('Over de film').length).toBe(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Eerste keus: Yi Yi' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Over Xanadu: verhaal, regie en trailer' }));
+      const blad = await screen.findByRole('dialog', { name: 'Xanadu' });
+      expect(await within(blad).findByText('Een musical op rolschaatsen.')).toBeTruthy();
+      expect(blad.textContent).toContain('Regie: Robert Greenwald');
+      expect(blad.textContent).toContain('Muziek');
+      expect(blad.textContent).toContain('Familie');
+      fireEvent.click(within(blad).getByRole('button', { name: 'Sluiten' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await screen.findByText('Jouw stem: 1e Yi Yi.')).toBeTruthy();
+      await waitFor(() => expect(JSON.parse(kv.get(`z:${code}:p:pim`)).stemmen['1']).toEqual(['y|2001', null]));
+    } finally {
+      delete global.fetch;
+      delete document.hidden;
+      history.pushState({}, '', '/');
+    }
+  });
+
   it('gasten met Letterboxd: per film gezien, op de watchlist en hoe goed hij past, en hoe de zaal dat meeweegt', async () => {
     const { maakProfiel, oordeelVan, zaalOordeel, zaalSturing, metZaal, aanradersMetZaal, vraagUitPot, profielUitApp } = await import('../src/lib/zaalgasten.js');
     const { kiesFilms } = await import('../src/lib/zaalstemming.js');

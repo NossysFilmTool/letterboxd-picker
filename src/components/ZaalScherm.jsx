@@ -113,7 +113,9 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
         }
       }
     } catch { /* de volgende keer */ }
-  }, fase === 'lobby' ? Math.max(pollMs, 2500) : pollMs, fase === 'lobby' || stemt);
+  // Zuinig met de KV-limieten (elke vraag leest de zaal en elke speler): in
+  // de lobby om de vier seconden, tijdens het stemmen om de drie
+  }, fase === 'lobby' ? pollMs * 2 : Math.round(pollMs * 1.5), fase === 'lobby' || stemt);
 
   // Mogen gasten hun Letterboxd laten meetellen, en zelf een film
   // voordragen? Dat hoort de zaal meteen, zodat de telefoons het kunnen

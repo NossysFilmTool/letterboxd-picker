@@ -2,10 +2,11 @@ const BASE = 'https://api.themoviedb.org/3';
 export const IMG = (path, size = 'w342') => (path ? `https://image.tmdb.org/t/p/${size}${path}` : null);
 
 // --- TMDB-toegang via de tool-proxy (Cloudflare Worker) --------------------
-// Vul hier de Worker-URL in zodra die live is (bijv.
-// 'https://<worker>.<account>.workers.dev'). Leeg = proxy uit: dan werkt
-// alles precies zoals voorheen, met uitsluitend eigen sleutels.
-export const PROXY_URL = 'https://nossy-tmdb.songason1-nossytool.workers.dev';
+// De Worker-URL. Een eigen server (bij het hosten onder een andere naam)
+// zet je bij het bouwen met VITE_PROXY_URL, zonder de code aan te passen;
+// een lege VITE_PROXY_URL zet de proxy uit (dan alleen eigen sleutels).
+const STANDAARD_PROXY = 'https://nossy-tmdb.songason1-nossytool.workers.dev';
+export const PROXY_URL = (import.meta.env.VITE_PROXY_URL ?? STANDAARD_PROXY).replace(/\/+$/, '');
 // Interne sentinel: "gebruik de proxy". Gaat als sleutel door de bestaande
 // code zodat alle guards (`if (!key)`) ongewijzigd blijven werken.
 export const PROXY_KEY = '__proxy__';
@@ -49,12 +50,35 @@ export const getRegion = () => REGION;
 // Regio's die TMDB/JustWatch goed dekken — voor de keuzelijst in Setup.
 export const REGIONS = ['NL', 'BE', 'GB', 'IE', 'US', 'CA', 'AU', 'NZ', 'DE', 'AT', 'CH', 'FR', 'ES', 'PT', 'IT', 'DK', 'SE', 'NO', 'FI', 'PL', 'JP', 'KR', 'BR', 'MX', 'IN'];
 
+const kortPlot = (s) => ((s || '').length > 500 ? `${s.slice(0, 499).trimEnd()}…` : (s || ''));
+
+// TMDB geeft alles in het Engels (dat houdt titels, genres en trailers
+// stabiel); de Nederlandse tekst komt uit de vertalingen van de film.
+// plotNl/taglineNl: de tekst, of null als er geen vertaling is.
+function nlVertaling(d) {
+  const t = (d.translations?.translations || []).find((x) => x.iso_639_1 === 'nl')?.data || {};
+  return {
+    plotNl: t.overview ? kortPlot(t.overview) : null,
+    taglineNl: t.tagline ? t.tagline.slice(0, 140) : null,
+  };
+}
+
+// Alleen de vertalingen, voor filmdata van vóór dat de tool ze ophaalde
+export async function fetchVertaling(id, key) {
+  return nlVertaling({ translations: await get(`/movie/${id}/translations`, key) });
+}
+
+// Het verhaal en de slogan in de taal van de tool (Nederlands als dat er is)
+export const plotVan = (m) => (getLang() === 'nl' && m?.plotNl ? m.plotNl : m?.plot || '');
+export const taglineVan = (m) => (getLang() === 'nl' && m?.taglineNl ? m.taglineNl : m?.tagline || null);
+
 async function fetchDetail(id, key) {
   // lists en release_dates: voor de betrouwbaarheid van het TMDB-cijfer
   // (zie lib/opgeblazen.js), in dezelfde aanvraag
   const d = await get(`/movie/${id}`, key, {
-    append_to_response: 'credits,videos,recommendations,watch/providers,keywords,lists,release_dates',
+    append_to_response: 'credits,videos,recommendations,watch/providers,keywords,lists,release_dates,translations',
   });
+  const nl = nlVertaling(d);
   const releaseTypes = new Set((d.release_dates?.results || []).flatMap((x) => (x.release_dates || []).map((y) => y.type)));
   const jaar = d.release_date ? parseInt(d.release_date.slice(0, 4)) : null;
   const eerste = eersteJaar(d);
@@ -83,9 +107,12 @@ async function fetchDetail(id, key) {
     votes: d.vote_count || 0,
     poster: d.poster_path,
     backdrop: d.backdrop_path,
-    plot: (d.overview || '').length > 500 ? `${(d.overview || '').slice(0, 499).trimEnd()}\u2026` : (d.overview || ''),
+    plot: kortPlot(d.overview),
     // De slogan van de poster, voor de trailer in een veto-ronde
     tagline: d.tagline ? d.tagline.slice(0, 140) : null,
+    // Het verhaal en de slogan in het Nederlands, als TMDB die heeft
+    // (null: wel gekeken, niet vertaald). Zie plotVan.
+    ...nl,
     director,
     directorId,
     // De eerste drie namen van de rolverdeling, voor de aftiteling op het kaartje
@@ -478,6 +505,7 @@ export async function enrichAll(films, key, onProgress, onResult, shouldStop, re
   const total = films.length;
   let done = 0;
   let errors = 0;
+  let lastError = null;
   const queue = [...films];
   const worker = async () => {
     while (queue.length) {
@@ -489,15 +517,24 @@ export async function enrichAll(films, key, onProgress, onResult, shouldStop, re
       } catch (e) {
         if (e.message === 'KEY_INVALID') throw e;
         errors++;
+        lastError = e.message || String(e);
       }
       done++;
       onProgress({ done, total, errors });
     }
   };
   await Promise.all(Array.from({ length: 8 }, worker));
-  return { done, errors };
+  return { done, errors, lastError };
 }
 
 // Genre-label in de actieve UI-taal (GENRES draagt en+nl).
 export const genreLabel = (g) => (g ? (getLang() === 'nl' ? g.nl : g.en) : '');
 export const genreLabelById = (id) => genreLabel(GENRES.find((g) => g.id === id));
+// De filmdata bewaart genres zoals TMDB ze noemt (Engels): dat is de sleutel
+// waarop gefilterd en gestemd wordt. Op het scherm: in de taal van de tool.
+const GENRE_EXTRA = [{ en: 'TV Movie', nl: 'Tv-film' }];
+export const genreNaam = (naam) => {
+  const s = String(naam || '');
+  const g = [...GENRES, ...GENRE_EXTRA].find((x) => x.en === s || x.nl === s);
+  return g ? genreLabel(g) : s;
+};

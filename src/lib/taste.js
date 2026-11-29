@@ -133,6 +133,7 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
 const idToEn = Object.fromEntries(GENRES.map((g) => [g.id, g.en]));
 import { t as tt, getLang } from './i18n.js';
 import { genreLabel } from './tmdb.js';
+import { themaNamen } from './trefwoorden.js';
 const lblFromEn = (gn) => { const g = GENRES.find((x) => x.en === gn); return g ? genreLabel(g) : gn; };
 
 // Thema-nadruk is instelbaar (net als de weging van de app-score). 0 = thema's tellen niet
@@ -203,10 +204,9 @@ export function matchScore(cand, taste) {
   if (topGenres.length) redenen.push(tt('taste.matchGenres', { genres: topGenres.slice(0, 2).join(' & ') }));
   // Thema's die deze film deelt met jouw smaakprofiel
   if (heeftThema) {
-    const raakThemas = (cand.keywords || [])
+    const raakThemas = themaNamen((cand.keywords || [])
       .filter((kw) => (taste.themes?.[kw.id] ?? 0) > 0.3)
-      .map((kw) => kw.name)
-      .slice(0, 2);
+      .map((kw) => kw.name), 2);
     if (raakThemas.length) redenen.push(tt('taste.aboutThemes', { themes: raakThemas.join(tt('taste.and')) }));
   }
   const negGenres = genreNames.filter((gn) => (taste.genres[gn] ?? 0) < -0.35).map(lblFromEn);

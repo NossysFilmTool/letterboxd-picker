@@ -6,6 +6,8 @@ import { parseLetterboxdFiles } from '../lib/csv.js';
 import { getSession, sendScores } from '../lib/session.js';
 import { usePoll } from '../lib/usePoll.js';
 import { informatieveRatings, scoresUitExport, scoresUitKeuze } from '../lib/samen.js';
+import FilmBlad from './FilmBlad.jsx';
+import { InfoStip } from './RemoteVote.jsx';
 
 // Het scherm voor een gast bij "Voor ons" (?samen=CODE). Naam invullen, de
 // eigen Letterboxd-export laden; deze telefoon leest daaruit de smaak en
@@ -22,6 +24,7 @@ export default function SamenGast({ code, pollMs = 10000 }) {
   const [gekozen, setGekozen] = useState([]);
   const [top, setTop] = useState([]);
   const [melding, setMelding] = useState('');
+  const [info, setInfo] = useState(null); // de film op het filmblad
   const bestand = useRef(null);
 
   const laad = async () => {
@@ -66,7 +69,10 @@ export default function SamenGast({ code, pollMs = 10000 }) {
   };
 
   const wrap = (inhoud, breed = false) => (
-    <div className="wrap samen-gast" style={{ maxWidth: breed ? 720 : 560, margin: '30px auto', padding: '0 14px' }}>{inhoud}</div>
+    <div className="wrap samen-gast" style={{ maxWidth: breed ? 720 : 560, margin: '30px auto', padding: '0 14px' }}>
+      {inhoud}
+      {info && <FilmBlad film={info} onSluit={() => setInfo(null)} />}
+    </div>
   );
 
   if (fout) return wrap(<div className="card"><p className="big">{tr('remote.invalid')}</p></div>);
@@ -79,6 +85,7 @@ export default function SamenGast({ code, pollMs = 10000 }) {
         <p className="label" style={{ marginBottom: 10 }}>{tr('remote.winnerIs')}</p>
         {winnaar.poster && <img src={IMG(winnaar.poster, 'w342')} alt="" style={{ width: 160, borderRadius: 2, marginBottom: 12 }} />}
         <p style={{ fontFamily: 'var(--font-display)', fontSize: 30, fontWeight: 700, color: 'var(--paper)' }}>{winnaar.name}{winnaar.year ? ` (${winnaar.year})` : ''}</p>
+        <button type="button" className="linkbtn" style={{ marginTop: 10 }} onClick={() => setInfo(winnaar)}>{tr('filmblad.meer')}</button>
       </div>,
     );
   }
@@ -121,7 +128,10 @@ export default function SamenGast({ code, pollMs = 10000 }) {
               <button key={f.key} type="button" className="poster-tile" aria-pressed={aan} aria-label={`${f.name}${f.year ? ` (${f.year})` : ''}`}
                 onClick={() => setGekozen((g) => (aan ? g.filter((k) => k !== f.key) : [...g, f.key]))}
                 style={aan ? { outline: '2px solid var(--paper)', outlineOffset: 2, borderRadius: 3 } : undefined}>
-                <div className="poster">{f.poster ? <img src={IMG(f.poster, 'w342')} alt="" loading="lazy" /> : <span style={{ fontSize: 12, padding: 6 }}>{f.name}</span>}</div>
+                <div className="poster">
+                  {f.poster ? <img src={IMG(f.poster, 'w342')} alt="" loading="lazy" /> : <span style={{ fontSize: 12, padding: 6 }}>{f.name}</span>}
+                  <InfoStip film={f} onInfo={setInfo} />
+                </div>
                 <span className="t">{f.name}</span>
               </button>
             );

@@ -1,9 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Check, Send } from 'lucide-react';
+import { Check, Send, Info } from 'lucide-react';
 import { useT } from '../lib/i18n.js';
 import { IMG } from '../lib/tmdb.js';
 import { getSession, sendVote } from '../lib/session.js';
 import { usePoll } from '../lib/usePoll.js';
+import FilmBlad from './FilmBlad.jsx';
+
+// Het i-tje op een poster die je aantikt om te kiezen: opent het filmblad,
+// zonder de film aan of uit te zetten (zoals bij de veto-ronde)
+export function InfoStip({ film, onInfo }) {
+  const { t: tr } = useT();
+  const open = (e) => { e.stopPropagation(); e.preventDefault(); onInfo(film); };
+  return (
+    <span className="info-dot" role="button" tabIndex={0} aria-label={tr('filmblad.open', { name: film.name })}
+      onClick={open} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') open(e); }}>
+      <Info size={13} />
+    </span>
+  );
+}
 
 // Het scherm voor wie via een deellink binnenkomt (?avond=CODE): naam invullen,
 // films aantikken, stem versturen, wachten op de uitslag. Werkt zonder eigen
@@ -16,6 +30,8 @@ export default function RemoteVote({ code, pollMs = 10000 }) {
   const [picks, setPicks] = useState([]);
   const [fase, setFase] = useState('stemmen'); // stemmen | bezig | verstuurd
   const [melding, setMelding] = useState('');
+  const [info, setInfo] = useState(null); // de film op het filmblad
+  const blad = info && <FilmBlad film={info} onSluit={() => setInfo(null)} />;
 
   const laad = async () => {
     try {
@@ -71,7 +87,9 @@ export default function RemoteVote({ code, pollMs = 10000 }) {
           <p className="label" style={{ marginBottom: 10 }}>{tr('remote.winnerIs')}</p>
           {winnaar.poster && <img src={IMG(winnaar.poster, 'w342')} alt="" style={{ width: 160, borderRadius: 2, marginBottom: 12 }} />}
           <p style={{ fontSize: 22, fontWeight: 600, color: 'var(--paper)' }}>{winnaar.name}{winnaar.year ? ` (${winnaar.year})` : ''}</p>
+          <button type="button" className="linkbtn" style={{ marginTop: 10 }} onClick={() => setInfo(winnaar)}>{tr('filmblad.meer')}</button>
         </div>
+        {blad}
       </div>
     );
   }
@@ -100,6 +118,7 @@ export default function RemoteVote({ code, pollMs = 10000 }) {
             <div className="poster">
               {f.poster ? <img src={IMG(f.poster, 'w342')} alt="" loading="lazy" /> : <span style={{ fontSize: 12, padding: 6 }}>{f.name}</span>}
               {picks.includes(f.key) && <span style={{ position: 'absolute', top: 6, right: 6, background: 'var(--paper)', color: 'var(--ink)', borderRadius: 2, width: 22, height: 22, display: 'grid', placeItems: 'center' }}><Check size={14} /></span>}
+              <InfoStip film={f} onInfo={setInfo} />
             </div>
             <span className="t">{f.name}</span>
           </button>
@@ -113,6 +132,7 @@ export default function RemoteVote({ code, pollMs = 10000 }) {
         </button>
         {melding && <span style={{ color: 'var(--dot-o)', fontSize: 13 }}>{melding}</span>}
       </div>
+      {blad}
     </div>
   );
 }

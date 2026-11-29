@@ -16,11 +16,16 @@ talks to one small Cloudflare Worker (`worker.js`). It runs on the free tier.
 
 ## Protection
 
-- CORS allowlist (`ALLOWED_ORIGINS` at the top of `worker.js`): only the site
-  and `localhost:5173` can call it from a browser.
+- Origin allowlist: only the site (`SITE_URL`), `localhost:5173` and any
+  extra origins in `ALLOWED_ORIGINS` can call it from a browser. A request
+  from another website is refused straight away, so it cannot run on your
+  TMDB quota.
 - Only GET requests, plus POST for `/session`, `/zaal` and `/sync`.
-- A rate limit per IP address (2000 requests a minute). It is kept in memory
-  per data centre, so it slows scrapers down rather than stopping them.
+- A rate limit per IP address (2000 requests a minute). With the
+  `RATE_LIMITER` binding (Cloudflare rate limiting, added by the deploy
+  workflow) it holds per data centre for all instances together. Without it
+  the Worker counts in the memory of one instance, which slows scrapers down
+  rather than stopping them.
 - The TMDB key exists only as a Cloudflare secret. An `api_key` sent along
   with a request is ignored.
 - Writing to a sync copy needs a write key derived from the sync code; the
@@ -35,8 +40,14 @@ talks to one small Cloudflare Worker (`worker.js`). It runs on the free tier.
    TMDB key.
 4. For voting rounds, For us, house votes and sync: Storage & databases, KV, create a
    namespace, then bind it to the Worker under the name `SESSIONS`.
-5. Put your site's origin in `ALLOWED_ORIGINS` and your Worker's address in
-   `PROXY_URL` in `src/lib/tmdb.js`.
+5. Settings, Variables: set `SITE_URL` to the address of your copy of the
+   tool (for example `https://example.org/shutterbox/`). Other origins that
+   may call the Worker go in `ALLOWED_ORIGINS`, separated by commas.
+6. Build the tool with your Worker's address: `VITE_PROXY_URL=https://<your-worker>.workers.dev npm run build`
+   (or set it as a variable for the Pages workflow). An empty
+   `VITE_PROXY_URL` turns the proxy off; visitors then need their own TMDB key.
+7. Optional, a firmer rate limit: add a rate limiting binding named
+   `RATE_LIMITER` (limit 2000, period 60). The deploy workflow below does this.
 
 To check it: `https://<your-worker>.workers.dev/3/movie/550` returns JSON
 about Fight Club, and `/lb/<letterboxd-username>` returns the RSS feed.
@@ -72,7 +83,14 @@ Cloudflare dashboard and deploy.
 The free tier allows 100,000 requests and 1,000 KV writes a day. Loading
 film data for 1,000 films takes about 2,000 requests. Sync only writes when
 something changed, a few times an hour at most. A house vote with six
-phones takes about 40 writes and, over a quarter of an hour, roughly 6,000
-reads (every phone and the screen check every two seconds). Guests who let
-their Letterboxd count add a few writes each, and so does a nomination.
-Following the trailers costs one write per trailer.
+phones takes about 40 writes and, over a quarter of an hour, roughly 2,500
+reads: the screen checks every four seconds while people join and every
+three while they vote (each check reads the house and every player), a
+phone every three seconds while voting and every four in the lobby and
+during the trailers. Guests who let their Letterboxd count add a few writes
+each, and so does a nomination. Following the trailers costs one write per
+trailer.
+
+Hosting the tool for many people, the reads are the first limit: roughly
+20 house-vote evenings of half an hour a day fit in the free tier. The Workers paid plan
+(10 million reads a month) lifts that.

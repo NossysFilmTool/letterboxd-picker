@@ -110,6 +110,25 @@ Version 6 gets the tool ready to be hosted for everyone.
 - **Your genres on the table** (6.2.1): in the lobby of the house vote, the
   host can put any genre with at least three films in the pot on the table,
   such as Family, instead of only the eight biggest.
+- **Read about a film while you vote** (6.3): in the house vote, For us and
+  Remote, tap a film (or the i on its poster) for the story, the director,
+  the cast and the trailer. Your vote stays as it was.
+- **In your own language** (6.3): with the tool in Dutch, genres, themes and
+  the story of a film are Dutch too: in the box office, the archive, the
+  yearbook (countries as well), the reasons in For you and the house vote.
+  The Dutch story comes from TMDB wherever it has one.
+- **Film data by itself** (6.3): new films on your watchlist get their film
+  data without a button, and when some don't come through, the tool says so
+  and Setup lists them.
+- **Smaller fixes** (6.3): undo the last veto, a label for TV series in the
+  archive, For you no longer names the same film behind every reason, films
+  you linked yourself travel along with sync, and the footer says plainly
+  what goes through the server.
+- **Ready to host** (6.3): the Worker reads its own site from `SITE_URL` and
+  `ALLOWED_ORIGINS`, turns away requests from other sites and can use the
+  rate limiting of Cloudflare; the app takes its Worker address from
+  `VITE_PROXY_URL` when it is built. The house vote asks the Worker less
+  often while everyone waits in the lobby. See `worker/README.md`.
 
 ## New in version 5
 
@@ -234,6 +253,24 @@ export blijft op je telefoon. Tijdens de trailers zie je op je telefoon
 welke er draait en kun je alvast stemmen, en na afloop gaat iedereen naar
 huis met het kaartje: te bewaren in de eigen kaartjesdoos of te delen als
 plaatje.
+
+Nieuw in 6.3: tijdens het samen kiezen, in de zaal, bij Voor ons en Op
+afstand, tik je een film aan (of het i-tje op de poster) en lees je waar hij
+over gaat, wie hem regisseerde en wie erin speelt, met de trailer erbij. Je
+stem blijft zoals hij was. Staat de tool in het Nederlands, dan zijn genres,
+thema's en het verhaal van een film dat ook: bij de kassa, in het archief,
+in het jaarboek (landen ook), bij de redenen in Voor jou en in de zaal. Het
+Nederlandse verhaal komt van TMDB, waar dat er is. Nieuwe films op je
+watchlist krijgen vanzelf hun filmdata, en lukt dat bij een paar niet, dan
+zegt de tool het en staan ze onder Setup. Verder: de laatste veto maak je
+ongedaan, series in het archief krijgen een label, Voor jou noemt niet meer
+achter elke reden dezelfde film, wat je zelf koppelde gaat mee met sync, en
+de voettekst zegt eerlijk wat er via de server gaat. Wie de tool zelf wil
+hosten: de Worker leest zijn site uit SITE_URL en ALLOWED_ORIGINS, weigert
+verzoeken van andere sites en kan de rate limiting van Cloudflare
+gebruiken, en de app neemt het adres van de Worker uit VITE_PROXY_URL bij
+het bouwen. De zaal vraagt de Worker minder vaak om de stand terwijl
+iedereen in de lobby wacht. Zie worker/README.md.
 
 Nieuw in 6.2: je Letterboxd-export opnieuw laden werkt nu zoals het hoort.
 Je dagboek komt mee, of je nu de ZIP laadt of de losse bestanden. Setup

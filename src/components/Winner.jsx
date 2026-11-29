@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Play, RefreshCw, Eye, EyeOff, Share2, Clapperboard, Plus, Check, X } from 'lucide-react';
-import { IMG, jaarTwijfel } from '../lib/tmdb.js';
+import { IMG, jaarTwijfel, genreNaam, plotVan } from '../lib/tmdb.js';
 import { imdbLink, jwLink } from '../lib/links.js';
 import { appScore, fmtScore, aantalBronnen, scoreVoorlopig } from '../lib/pick.js';
 import { renderShareCard, shareOrDownload } from '../lib/extra.js';
@@ -22,6 +22,7 @@ export default function Winner({ film, meta, context, seen, onToggleSeen, onSimi
   const { t: tr, lang } = useT();
   const [sharing, setSharing] = useState(false);
   const [plotOpen, setPlotOpen] = useState(false);
+  const plot = plotVan(meta);
   const [sterrenOpen, setSterrenOpen] = useState(false);
   useEffect(() => { setPlotOpen(false); setSterrenOpen(false); }, [film?.key]);
   // De kaart neemt de kleur van de film aan (uit de poster)
@@ -112,7 +113,7 @@ export default function Winner({ film, meta, context, seen, onToggleSeen, onSimi
               {eindtijd ? <span>{tr('winner.endTime', { t: eindtijd })}</span> : null}
               {meta?.director ? <span>{tr('winner.regie')} {meta.director}</span> : null}
               {meta?.cast?.length ? <span>{tr('kaartje.aftitelingCast', { namen: meta.cast.slice(0, 2).join(', ') })}</span> : null}
-              {meta?.genres?.length ? <span>{meta.genres.slice(0, 3).join(', ')}</span> : null}
+              {meta?.genres?.length ? <span>{meta.genres.slice(0, 3).map(genreNaam).join(', ')}</span> : null}
             </p>
             {jaarTwijfel(meta) && (
               <p className="wwaarschuwing">{tr('winner.yearMismatch', { want: meta.yearMismatch, got: meta.year })}</p>
@@ -201,17 +202,17 @@ export default function Winner({ film, meta, context, seen, onToggleSeen, onSimi
           ) : meta?.at ? (
             <p className="provs"><span className="prov geen">{tr('winner.notFoundStreaming')}</span></p>
           ) : null}
-          {meta?.plot && (
-            meta.plot.length > 280
+          {plot && (
+            plot.length > 280
               ? (
                 <p className="wplot">
-                  {plotOpen ? meta.plot : meta.plot.slice(0, 260).replace(/\s+\S*$/, '') + '… '}
+                  {plotOpen ? plot : plot.slice(0, 260).replace(/\s+\S*$/, '') + '… '}
                   <button className="linkbtn" onClick={() => setPlotOpen((v) => !v)} style={{ marginLeft: plotOpen ? 6 : 0 }}>
                     {plotOpen ? tr('winner.less') : tr('winner.more')}
                   </button>
                 </p>
               )
-              : <p className="wplot">{meta.plot}</p>
+              : <p className="wplot">{plot}</p>
           )}
           <p className="wlinks">
             {lbUrl && <a href={lbUrl} target="_blank" rel="noreferrer">Letterboxd</a>}

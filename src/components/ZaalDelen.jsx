@@ -88,7 +88,8 @@ export function aanraderReden(film, tr) {
 
 // Een film zoals de zaal hem ziet: poster, titel, jaar, lengte, cijfer, bij
 // een aanrader waarom, en wie hem voordroeg
-export function ZaalFilmInhoud({ film, badge }) {
+//   meer: de film is aan te tikken voor het filmblad (de telefoon)
+export function ZaalFilmInhoud({ film, badge, meer = false }) {
   const { t: tr } = useT();
   const gegevens = [film.year, film.runtime ? tr('zaal.minuten', { n: film.runtime }) : null, film.score != null ? `${tr('winner.appScore')} ${fmtScore(film.score)}` : null].filter(Boolean);
   return (
@@ -102,6 +103,7 @@ export function ZaalFilmInhoud({ film, badge }) {
         <span className="zs-film-sub">{gegevens.map((g) => <span key={g}>{g}</span>)}</span>
         {film.aanrader && <span className="zs-film-reden">{aanraderReden(film, tr)}</span>}
         {film.voor?.length > 0 && <span className="zs-film-reden">{tr('zaal.voorVan', { namen: lijstje(film.voor, tr) })}</span>}
+        {meer && <span className="zs-film-meer">{tr('filmblad.meer')}</span>}
       </span>
     </>
   );

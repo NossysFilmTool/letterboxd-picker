@@ -10,6 +10,8 @@ import RecTile from './RecTile.jsx';
 //   uitleg:   de eerste rij, met ankers voor de rondleiding
 export default function RecRow({ titel, rij, totaal, voorkeur = [], actie = null, uitleg = false, onAlles, onOpen, onShortlist, onSkip, onGezien }) {
   const { t: tr } = useT();
+  // Welke favorieten deze rij al als reden noemde: zo wisselen de redenen af
+  const gebruikt = new Map();
   return (
     <section className="rec-row" data-uitleg={uitleg ? 'voorjou-rij' : undefined} data-uitleg-titel={uitleg ? titel : undefined}>
       <div className="rec-row-head">
@@ -21,7 +23,7 @@ export default function RecRow({ titel, rij, totaal, voorkeur = [], actie = null
       </div>
       <div className="rec-strip">
         {rij.films.slice(0, RAAM).map((r, i) => (
-          <RecTile key={r.id} film={r} i={i} uitleg={uitleg && i === 0} voorkeur={voorkeur} reden={kortReden(r, rij, tr)} onOpen={onOpen} onShortlist={onShortlist} onSkip={onSkip} onGezien={onGezien} />
+          <RecTile key={r.id} film={r} i={i} uitleg={uitleg && i === 0} voorkeur={voorkeur} reden={kortReden(r, rij, tr, gebruikt)} onOpen={onOpen} onShortlist={onShortlist} onSkip={onSkip} onGezien={onGezien} />
         ))}
       </div>
     </section>

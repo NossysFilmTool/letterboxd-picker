@@ -477,7 +477,7 @@ describe('V2 smoke (3/4)', () => {
     const metThema = matchScore({ vote: 7.2, votes: 3000, year: 2021, lang: 'en', genre_ids: [18], keywords: [{ id: 1, name: 'loneliness' }] }, taste);
     const zonder = matchScore({ vote: 7.2, votes: 3000, year: 2021, lang: 'en', genre_ids: [18], keywords: [{ id: 99, name: 'car chase' }] }, taste);
     expect(metThema.score).toBeGreaterThan(zonder.score);
-    expect(metThema.redenen.some((r) => /loneliness/.test(r))).toBe(true);
+    expect(metThema.redenen.some((r) => /eenzaamheid/.test(r))).toBe(true);
   });
 
   it('taste: emphasis 0 schakelt thema-invloed uit', async () => {
@@ -601,7 +601,7 @@ describe('V2 smoke (3/4)', () => {
     // de thema-jacht draait nu automatisch; geen chip meer
     // de gejaagde film verschijnt mét uitleg over het thema
     expect(await screen.findByText('Eenzame Film')).toBeTruthy();
-    expect(document.body.textContent).toMatch(/thema['’]s: .*loneliness/i);
+    expect(document.body.textContent).toMatch(/thema['’]s: .*eenzaamheid/i);
     delete global.fetch;
   });
 
@@ -809,7 +809,9 @@ describe('V2 smoke (3/4)', () => {
     localStorage.clear();
     const evil = '<img src=x onerror=window.__pwned=1>';
     const kw = [{ id: 1, name: evil }];
-    localStorage.setItem('picker.settings', JSON.stringify({ tmdbKey: 'x', lang: 'nl' }));
+    // In het Engels: daar staan trefwoorden zoals TMDB ze geeft (in het
+    // Nederlands valt een onbekend trefwoord weg)
+    localStorage.setItem('picker.settings', JSON.stringify({ tmdbKey: 'x', lang: 'en' }));
     localStorage.setItem('picker.watchlist', JSON.stringify([{ key: 'a|2020', name: 'A', year: 2020 }]));
     localStorage.setItem('picker.ratedFilms', JSON.stringify([
       { key: 'a|2020', name: 'A', year: 2015, rating: 5 }, { key: 'b|2019', name: 'B', year: 2015, rating: 5 },
@@ -819,10 +821,12 @@ describe('V2 smoke (3/4)', () => {
       'b|2019': { id: 2, genres: ['Drama'], votes: 3000, country: 'US', keywords: kw, at: Date.now() },
     }));
     render(<App />);
-    fireEvent.click(screen.getAllByText('Jaarboek')[0]);
+    fireEvent.click(screen.getAllByText('Yearbook')[0]);
     expect(document.querySelector('img[src="x"]')).toBeNull();
     expect(window.__pwned).toBeUndefined();
     expect(document.body.textContent).toContain('<img src=x');
+    const { setLang } = await import('../src/lib/i18n.js');
+    setLang('nl');
   });
 
   it('taaldetectie: onbekende browsertaal valt terug op Engels, niet Nederlands', async () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, X, Eye, Clapperboard, Sparkles } from 'lucide-react';
 import { IMG } from '../lib/tmdb.js';
+import { themaNamen } from '../lib/trefwoorden.js';
 import { useT } from '../lib/i18n.js';
 import { lbLink, jwLink } from '../lib/links.js';
 import { hoofdreden as maakHoofdreden } from '../lib/redenen.js';
@@ -17,7 +18,8 @@ export default function RecCard({ r, i = 0, uitleg, sterk, seededOnRatings, deta
   // Hoofdreden: welke route bracht deze film binnen
   const hoofdreden = maakHoofdreden(r, tr, seededOnRatings);
   // De match-redenen, behalve de thema-reden die hierboven al de hoofdreden was
-  const themeReason = r.viaTheme?.length ? tr('verken.foundOnThemes', { themes: r.viaTheme.slice(0, 3).join(', ') }) : null;
+  const viaThemas = themaNamen(r.viaTheme, 3);
+  const themeReason = viaThemas.length ? tr('verken.foundOnThemes', { themes: viaThemas.join(', ') }) : null;
   const extra = (r.redenen || []).filter((x) => x !== themeReason);
 
   return (

@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { History, X, Sparkles } from 'lucide-react';
 import Winner from '../components/Winner.jsx';
 import { buildTaste } from '../lib/taste.js';
-import { GENRES, genreLabel, getRegion } from '../lib/tmdb.js';
+import { GENRES, genreLabel, genreNaam, getRegion } from '../lib/tmdb.js';
+import { themaNamen } from '../lib/trefwoorden.js';
 import { meetlat, STANDAARD_OPTIES } from '../lib/kandidaten.js';
 import { verzamelVoorbeelden, leerEnToets, watGeleerd } from '../lib/model.js';
 import { useLS } from '../lib/storage.js';
@@ -22,6 +23,10 @@ function BarList({ items, color, max }) {
 }
 
 const top = (counter, n) => Object.entries(counter).sort((a, b) => b[1] - a[1]).slice(0, n);
+// Een landcode (FR) als naam (Frankrijk), in de taal van de tool
+const landNaam = (code, lang) => {
+  try { return new Intl.DisplayNames([lang], { type: 'region' }).of(code) || code; } catch { return code; }
+};
 import { useT, esc, decimaal } from '../lib/i18n.js';
 import HoeWerktDit from '../components/HoeWerktDit.jsx';
 
@@ -76,17 +81,17 @@ export default function Inzicht({ app }) {
     });
     const ratingVals = Object.values(ratings);
     return {
-      genres: top(genres, 8),
+      genres: top(genres, 8).map(([g, n]) => [genreNaam(g), n]),
       decades: Object.entries(decades).sort((a, b) => a[0].localeCompare(b[0])),
       directors: top(directors, 5).filter(([, n]) => n > 1),
-      countries: top(countries, 5),
+      countries: top(countries, 5).map(([c, n]) => [landNaam(c, lang), n]),
       avgRuntime: runtimeN ? Math.round(runtimeSum / runtimeN) : null,
       avgVote: voteN ? decimaal((voteSum / voteN).toFixed(1)) : null,
       avgOwn: ratingVals.length ? decimaal((ratingVals.reduce((a, b) => a + b, 0) / ratingVals.length).toFixed(2)) : null,
       ratingCount: ratingVals.length,
       totalHours: runtimeN ? Math.round((runtimeSum / runtimeN) * watchlist.length / 60) : null,
     };
-  }, [watchlist, meta, ratings]);
+  }, [watchlist, meta, ratings, lang]);
 
   
   // De meetlat van Voor jou: draait lokaal op wat al gecachet is
@@ -135,7 +140,7 @@ export default function Inzicht({ app }) {
       houdtVan: g.filter(([, v]) => v > 0.25).slice(0, 4),
       houdtNietVan: g.filter(([, v]) => v < -0.25).slice(-3).reverse(),
       tijdperk: d[0] && d[0][1] > 0.3 ? `${d[0][0]}s` : null,
-      themes: (tp.topThemes || []).slice(0, 5).map((x) => x.name),
+      themes: themaNamen((tp.topThemes || []).map((x) => x.name), 5),
       nietEngels: tp.nietEngels,
       medianVotes: tp.medianVotes,
     };

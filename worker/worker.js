@@ -8,28 +8,37 @@
 // Ingebouwde bescherming:
 // - Alleen GET-verzoeken naar TMDB v3-paden (/3/...), niets anders.
 // - CORS-allowlist: alleen de eigen site (en localhost voor ontwikkelen) mag
-//   de Worker vanuit een browser aanroepen.
+//   de Worker vanuit een browser aanroepen. Een verzoek vanaf een andere
+//   site wordt meteen geweigerd, zodat die niet op jouw TMDB-quotum draait.
 // - Edge-cache van 5 minuten: populaire opvragingen (zelfde film bij meerdere
 //   vrienden) raken TMDB maar één keer en zijn bliksemsnel.
-// - Simpele rate-drempel per IP. Eerlijkheid gebiedt: dit is in-memory en
-//   per datacenter, dus een drempel tegen scrapers — geen fort. Voor een
-//   vriendenkring ruim voldoende.
+// - Een rate-drempel per IP. Met de binding RATE_LIMITER (de rate limiting
+//   van Cloudflare, zie README.md) geldt die per datacenter voor alle
+//   instanties samen; zonder valt de Worker terug op een teller in het
+//   geheugen van één instantie: een drempel tegen scrapers, geen fort.
 
-// Waar de tool draait. Verhuist de site (een eigen domein), dan alleen hier.
-const SITE_ORIGIN = 'https://nossysfilmtool.github.io';
-const SITE_URL = `${SITE_ORIGIN}/letterboxd-picker/`;
-const ALLOWED_ORIGINS = [
-  SITE_ORIGIN,
-  'http://localhost:5173',
-];
+// Waar de tool draait. Een eigen site (een andere naam, een eigen domein)
+// zet je in het dashboard als variabelen, zonder de code aan te passen:
+//   SITE_URL         het adres van de tool, bijv. https://example.org/app/
+//   ALLOWED_ORIGINS  extra origins, met komma's (de origin van SITE_URL en
+//                    localhost:5173 mogen altijd)
+const STANDAARD_SITE_URL = 'https://nossysfilmtool.github.io/letterboxd-picker/';
+const ONTWIKKELEN = 'http://localhost:5173';
+const siteUrl = (env) => (typeof env?.SITE_URL === 'string' && /^https?:\/\//.test(env.SITE_URL) ? env.SITE_URL : STANDAARD_SITE_URL);
+function toegestaan(env) {
+  const extra = typeof env?.ALLOWED_ORIGINS === 'string' ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean) : [];
+  let site;
+  try { site = new URL(siteUrl(env)).origin; } catch { site = new URL(STANDAARD_SITE_URL).origin; }
+  return [site, ONTWIKKELEN, ...extra];
+}
 
 // Ruim genoeg voor een volledige verrijking (8 parallelle ophalers),
 // krap genoeg om bulk-scrapen onaantrekkelijk te maken.
 const RATE_LIMIT = 2000; // verzoeken per minuut per IP: ruim voor een verrijking, krap voor scrapers
 const hits = new Map(); // ip -> { count, windowStart }
 
-function corsHeaders(origin) {
-  const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+function corsHeaders(origin, origins) {
+  const allowed = origins.includes(origin) ? origin : origins[0];
   return {
     'Access-Control-Allow-Origin': allowed,
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -42,19 +51,29 @@ function corsHeaders(origin) {
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
-    const cors = corsHeaders(origin);
+    const origins = toegestaan(env);
+    const cors = corsHeaders(origin, origins);
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    // Een browser op een andere site: meteen weg (CORS houdt alleen het
+    // antwoord tegen, niet het verzoek zelf, en dat kost TMDB-quotum)
+    if (origin && !origins.includes(origin)) return new Response('Onbekende site', { status: 403, headers: cors });
     const url = new URL(request.url);
     if (request.method !== 'GET' && !(request.method === 'POST' && (url.pathname.startsWith('/session') || url.pathname.startsWith('/sync/') || url.pathname.startsWith('/zaal')))) return new Response('Alleen GET of sessie-POST', { status: 405, headers: cors });
 
-    // Rate-drempel per IP (glijdend venster van 1 minuut)
+    // Rate-drempel per IP: de rate limiting van Cloudflare als die gebonden
+    // is, anders een teller in het geheugen (glijdend venster van 1 minuut)
     const ip = request.headers.get('CF-Connecting-IP') || 'onbekend';
-    const now = Date.now();
-    const slot = hits.get(ip);
-    if (!slot || now - slot.windowStart > 60000) {
-      hits.set(ip, { count: 1, windowStart: now });
-    } else if (++slot.count > RATE_LIMIT) {
+    let teVeel = false;
+    if (env?.RATE_LIMITER?.limit) {
+      try { teVeel = !(await env.RATE_LIMITER.limit({ key: ip })).success; } catch { teVeel = false; }
+    } else {
+      const now = Date.now();
+      const slot = hits.get(ip);
+      if (!slot || now - slot.windowStart > 60000) hits.set(ip, { count: 1, windowStart: now });
+      else if (++slot.count > RATE_LIMIT) teVeel = true;
+    }
+    if (teVeel) {
       return new Response(JSON.stringify({ error: 'Rustig aan' }), {
         status: 429, headers: { ...cors, 'Content-Type': 'application/json', 'Retry-After': '30' },
       });
@@ -89,9 +108,10 @@ export default {
             name: String(f.name || '').slice(0, 120),
             year: parseInt(f.year) || null,
             poster: typeof f.poster === 'string' ? f.poster.slice(0, 60) : null,
+            // het TMDB-nummer: zo kan een gast de film openen (verhaal, trailer)
+            id: parseInt(f.id) || null,
           };
           if (samen) {
-            film.id = parseInt(f.id) || null;
             film.genres = (Array.isArray(f.genres) ? f.genres : []).slice(0, 6).map((g) => String(g).slice(0, 30));
             film.keywords = (Array.isArray(f.keywords) ? f.keywords : []).slice(0, 15).map((k) => parseInt(k)).filter(Boolean);
             film.vote = getal(f.vote);
@@ -545,7 +565,7 @@ export default {
     if (lb) {
       const res = await fetch(`https://letterboxd.com/${lb[1]}/rss/`, {
         headers: {
-          'User-Agent': `ShutterBox/1.0 (+${SITE_URL})`,
+          'User-Agent': `ShutterBox/1.0 (+${siteUrl(env)})`,
           Accept: 'application/rss+xml, application/xml;q=0.9',
         },
         cf: { cacheTtl: 60, cacheEverything: true },

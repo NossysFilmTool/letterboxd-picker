@@ -10,7 +10,7 @@
 // lossen de regels hieronder op, zonder dat iemand hoeft te overleggen.
 // Gasten kunnen hun eigen Letterboxd laten meetellen (lib/zaalgasten.js),
 // en als de gastheer dat wil zelf een film voordragen (hieronder).
-import { PROXY_URL } from './tmdb.js';
+import { PROXY_URL, genreNaam } from './tmdb.js';
 import { appScore, pickWinner } from './pick.js';
 import { metZaal } from './zaalgasten.js';
 
@@ -166,7 +166,8 @@ function telGenres(pool, meta) {
   pool.forEach((f) => (meta[f.key]?.genres || []).forEach((g) => { n[g] = (n[g] || 0) + 1; }));
   return Object.entries(n).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
-const alsOptie = ([g, c]) => ({ id: g, naam: g, n: c });
+// id: de genre zoals de filmdata hem noemt; naam: in de taal van de gastheer
+const alsOptie = ([g, c]) => ({ id: g, naam: genreNaam(g), n: c });
 
 // De genres op tafel: wat in de pot genoeg films heeft (liefst vijf, anders
 // drie), het meest eerst

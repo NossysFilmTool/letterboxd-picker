@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { X, Plus, Check, ArrowLeft } from 'lucide-react';
 import { useT } from '../lib/i18n.js';
-import { IMG, fetchDetailById } from '../lib/tmdb.js';
+import { IMG, fetchDetailById, genreNaam } from '../lib/tmdb.js';
+import { themaNamen } from '../lib/trefwoorden.js';
 import Winner from './Winner.jsx';
 import { smartSimilar } from '../lib/similar.js';
 import { lbLink, jwLink } from '../lib/links.js';
@@ -52,9 +53,11 @@ export default function SimilarOverlay({ seed, seedMeta, app, onClose }) {
     try { setDetailMeta(await fetchDetailById(f.id, app.tmdbKey)); } catch { /* kaart op lichte data */ }
   };
   const reden = (r) => {
-    if (r.type === 'themes') return tr('similar.shares', { themes: r.themes.join(', ') });
-    if (r.type === 'tasteThemes') return tr('similar.tasteThemes', { themes: r.themes.join(', ') });
-    if (r.type === 'genres') return tr('similar.genres', { genres: r.genres.join(' & ') });
+    // Een thema zonder vertaling valt weg; is er niets over, dan geen reden
+    const themas = r.themes ? themaNamen(r.themes).join(', ') : '';
+    if (r.type === 'themes') return themas && tr('similar.shares', { themes: themas });
+    if (r.type === 'tasteThemes') return themas && tr('similar.tasteThemes', { themes: themas });
+    if (r.type === 'genres') return tr('similar.genres', { genres: r.genres.map(genreNaam).join(' & ') });
     if (r.type === 'quality') return tr('similar.quality', { score: fmtScore(r.score) });
     if (r.type === 'lang') return tr('similar.lang');
     return '';
@@ -88,8 +91,8 @@ export default function SimilarOverlay({ seed, seedMeta, app, onClose }) {
             />
           </div>
         )}
-        {!detailF && data?.seedThemes?.length > 0 && (
-          <p style={{ color: 'var(--fog-dim)', fontSize: 13, marginBottom: 16 }}>{tr('similar.seedThemes', { themes: data.seedThemes.join(', ') })}</p>
+        {!detailF && themaNamen(data?.seedThemes).length > 0 && (
+          <p style={{ color: 'var(--fog-dim)', fontSize: 13, marginBottom: 16 }}>{tr('similar.seedThemes', { themes: themaNamen(data.seedThemes).join(', ') })}</p>
         )}
         {!detailF && status === 'laden' && <p style={{ color: 'var(--fog)' }}><span className="livedot" aria-hidden="true" style={{ marginRight: 8 }} />{tr('similar.loading')}</p>}
         {!detailF && status === 'leeg' && <p style={{ color: 'var(--fog)' }}>{tr('similar.none')}</p>}

@@ -1051,7 +1051,7 @@ describe('V2 smoke (4/4)', () => {
       fireEvent.click(screen.getByText('Meer zoals deze'));
       expect(await screen.findByText('Meer zoals A')).toBeTruthy();
       expect(await screen.findByText(/Aftersun \(2022\)/)).toBeTruthy();
-      expect(document.body.textContent).toContain('deelt grief');
+      expect(document.body.textContent).toContain('deelt rouw');
       expect(document.body.textContent).toContain('op je watchlist');
       // doorklikken op een suggestie opent de volwaardige filmkaart
       fireEvent.click(screen.getByLabelText('Open Aftersun'));
@@ -1059,7 +1059,7 @@ describe('V2 smoke (4/4)', () => {
       expect(await screen.findByText(/Charlotte Wells/)).toBeTruthy(); // detail is echt opgehaald
       // en de terugknop brengt je bij de suggesties terug
       fireEvent.click(screen.getByText('Terug naar de suggesties'));
-      expect(screen.getByText(/deelt grief/)).toBeTruthy();
+      expect(screen.getByText(/deelt rouw/)).toBeTruthy();
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(screen.queryByText('Meer zoals A')).toBeNull();
     } finally {

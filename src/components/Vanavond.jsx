@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Clapperboard } from 'lucide-react';
-import { IMG } from '../lib/tmdb.js';
+import { IMG, plotVan } from '../lib/tmdb.js';
 import { useT } from '../lib/i18n.js';
 import { hoofdreden } from '../lib/redenen.js';
 import { useFilmkleur } from '../lib/filmkleur.js';
@@ -21,7 +21,7 @@ export default function Vanavond({ keuze, detail, seededOnRatings, onOpen, onSho
   const klaar = runtime
     ? new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(Date.now() + runtime * 60000))
     : null;
-  const plot = detail?.plot || r.plot;
+  const plot = plotVan(detail) || r.plot;
   const regisseur = detail?.director || r.director;
   const backdrop = detail?.backdrop || r.backdrop || null;
 

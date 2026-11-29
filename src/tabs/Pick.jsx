@@ -10,6 +10,7 @@ import { netBinnen } from '../lib/aanbod.js';
 import { kiesHoofdfilm, kiesVoorfilm, beschrijfHoofdfilm, vandaag } from '../lib/voorpagina.js';
 import { ontgrendel } from '../lib/zaalgeluid.js';
 import { useT, decimaal } from '../lib/i18n.js';
+import { genreNaam } from '../lib/tmdb.js';
 import Leader from '../components/Leader.jsx';
 import Winner from '../components/Winner.jsx';
 import Pitch from '../components/Pitch.jsx';
@@ -50,8 +51,8 @@ function samenvatting(f, { bronNaam, gezienEruit, diensten }, tr) {
   const delen = [bronNaam, gezienEruit ? tr('pick.gezienEruit') : tr('pick.gezienMee')];
   if (f.geenKort) delen.push(tr('avond.fGeenKort'));
   if (f.maxDuur) delen.push(tr('avond.fTotUur', { uur: decimaal(f.maxDuur / 60) }));
-  if (f.genres.length) delen.push(f.genres.join(', '));
-  if (f.nietGenres.length) delen.push(tr('pick.zonder', { genres: f.nietGenres.join(', ') }));
+  if (f.genres.length) delen.push(f.genres.map(genreNaam).join(', '));
+  if (f.nietGenres.length) delen.push(tr('pick.zonder', { genres: f.nietGenres.map(genreNaam).join(', ') }));
   if (f.taal === 'en') delen.push(tr('avond.fTaalEn'));
   if (f.taal === 'anders') delen.push(tr('avond.fTaalAnders'));
   if (f.jaarVan !== '' && f.jaarTot !== '') delen.push(tr('pick.periode', { van: f.jaarVan, tot: f.jaarTot }));

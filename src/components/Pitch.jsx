@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Clapperboard, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { IMG, fetchStills } from '../lib/tmdb.js';
+import { IMG, fetchStills, genreNaam, plotVan, taglineVan } from '../lib/tmdb.js';
 import { useT, decimaal } from '../lib/i18n.js';
 import { appScore, fmtScore, aantalBronnen, scoreVoorlopig } from '../lib/pick.js';
 import { beoordeelCijfer } from '../lib/opgeblazen.js';
@@ -90,16 +90,16 @@ function useStills(films, meta, sleutel) {
 function inhoudVan(film, meta, tr) {
   if (film.inhoud) return film.inhoud;
   return {
-    slogan: meta?.tagline || null,
-    titelSlogan: meta?.tagline || null,
+    slogan: taglineVan(meta),
+    titelSlogan: taglineVan(meta),
     vanKop: tr('avond.pitchVanKop'),
     van: meta?.director || null,
     metKop: tr('avond.pitchMetKop'),
     met: (meta?.cast || []).slice(0, 3),
     paneelVan: meta?.director ? tr('avond.pitchVan', { naam: meta.director }) : null,
-    paneelMeta: [film.year || null, meta?.runtime ? `${meta.runtime} min` : null, meta?.genres?.length ? meta.genres.slice(0, 3).join(', ') : null].filter(Boolean),
+    paneelMeta: [film.year || null, meta?.runtime ? `${meta.runtime} min` : null, meta?.genres?.length ? meta.genres.slice(0, 3).map(genreNaam).join(', ') : null].filter(Boolean),
     paneelMet: meta?.cast?.length ? tr('avond.pitchMet', { namen: meta.cast.slice(0, 3).join(', ') }) : null,
-    verhaal: logline(meta?.plot),
+    verhaal: logline(plotVan(meta)),
     geenVerhaal: meta ? tr('avond.pitchGeenVerhaal') : tr('avond.pitchLaden'),
     cijfers: cijfersVan(meta, tr),
     waar: meta?.flat?.[0] || null,

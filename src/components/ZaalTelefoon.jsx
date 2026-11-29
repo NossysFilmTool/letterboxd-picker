@@ -12,6 +12,7 @@ import ZaalLetterboxd, { useZaalLetterboxd } from './ZaalLetterboxd.jsx';
 import ZaalVoordracht, { useZaalVoordracht } from './ZaalVoordracht.jsx';
 import Kaartje from './Kaartje.jsx';
 import StemOefening from './StemOefening.jsx';
+import FilmBlad from './FilmBlad.jsx';
 
 // De telefoon bij een zaalstemming (?zaal=CODE): een naam, en dan per ronde
 // een 1e en een 2e keus, die je kunt wisselen of terugnemen. Geen watchlist
@@ -32,6 +33,7 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
   const [melding, setMelding] = useState('');
   const [bezig, setBezig] = useState(false);
   const [keuze, setKeuze] = useState(null); // { ronde, keuze }
+  const [info, setInfo] = useState(null); // de film op het filmblad
   const herstel = useRef(false);
   const verstuur = useRef(null);
   if (!verstuur.current) verstuur.current = stemRij(stuurStem);
@@ -47,7 +49,10 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
     try { setZaal(await haalZaal(code)); setOngeldig(false); } catch (e) { if (e.message === 'NOT_FOUND') setOngeldig(true); }
   };
   useEffect(() => { laad(); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps -- alleen opnieuw bij een andere code
-  usePoll(laad, pollMs, !!zaal && !ongeldig && zaal.fase !== 'uitslag' && zaal.fase !== 'gesloten');
+  // Zuinig met de KV-limieten: tijdens het stemmen om de drie seconden (dan
+  // wil je zien dat de ronde sluit), in de lobby en bij de trailers om de vier
+  const stemtNu = zaal?.fase === 'genre' || zaal?.fase === 'film';
+  usePoll(laad, stemtNu ? Math.round(pollMs * 1.5) : pollMs * 2, !!zaal && !ongeldig && zaal.fase !== 'uitslag' && zaal.fase !== 'gesloten');
 
   // Botsten twee aanmeldingen, dan ontbreekt je naam: meld je dan stil opnieuw
   useEffect(() => {
@@ -103,6 +108,7 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
       {inhoud}
       {melding && <p className="zs-melding" role="alert">{melding}</p>}
       <button type="button" className="linkbtn zs-weg" onClick={onWeg}>{tr('zaal.tWeg')}</button>
+      {info && <FilmBlad film={info} onSluit={() => setInfo(null)} />}
     </div>
   );
 
@@ -140,6 +146,7 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
       <div className="zs-t-uitslag">
         <h1 className="zs-t-kop">{tr('zaal.hetWordt')}</h1>
         <KaartjeMee film={film} namen={zaal.spelers || []} waarom={uitslagZin(zaal.uitslag, tr)} onKaartje={onKaartje} onWeg={onWeg} />
+        <button type="button" className="linkbtn" onClick={() => setInfo(film)}>{tr('filmblad.meer')}</button>
       </div>,
     );
   }
@@ -219,7 +226,9 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
         {groepen((f) => (
           <li key={f.key}>
             <div className="zs-t-filmregel">
-              <div className="zs-film"><ZaalFilmInhoud film={f} badge={badge(f)} /></div>
+              <button type="button" className="zs-film" onClick={() => setInfo(f)} aria-label={tr('filmblad.open', { name: f.name })}>
+                <ZaalFilmInhoud film={f} badge={badge(f)} meer />
+              </button>
               <StemKnoppen id={f.key} naam={f.name} stem={gekozen} onStem={stem} />
             </div>
             {trailerLink(f)}
@@ -245,7 +254,9 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
         <div className="zs-t-nu" role="status">
           <p className="label-breed">{tr('zaal.tNuOpScherm', { i: zaal.nu.i, n: zaal.nu.n })}</p>
           <div className="zs-t-filmregel">
-            <div className="zs-film"><ZaalFilmInhoud film={nu} badge={merk(nu)} /></div>
+            <button type="button" className="zs-film" onClick={() => setInfo(nu)} aria-label={tr('filmblad.open', { name: nu.name })}>
+              <ZaalFilmInhoud film={nu} badge={merk(nu)} meer />
+            </button>
             <StemKnoppen id={nu.key} naam={nu.name} stem={alvast} onStem={zetAlvast} />
           </div>
         </div>
@@ -260,7 +271,9 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
       {groepen((f) => (
         <li key={f.key} className={nu?.key === f.key ? 'nu' : undefined}>
           <div className="zs-t-filmregel">
-            <div className="zs-film"><ZaalFilmInhoud film={f} badge={merk(f)} /></div>
+            <button type="button" className="zs-film" onClick={() => setInfo(f)} aria-label={tr('filmblad.open', { name: f.name })}>
+              <ZaalFilmInhoud film={f} badge={merk(f)} meer />
+            </button>
             {nu?.key === f.key
               ? <span className="zs-t-nu-merk">{tr('zaal.tNuMerk')}</span>
               : <StemKnoppen id={f.key} naam={f.name} stem={alvast} onStem={zetAlvast} />}

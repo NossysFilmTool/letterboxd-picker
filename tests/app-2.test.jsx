@@ -798,11 +798,13 @@ describe('V2 smoke (2/4)', () => {
     expect(telling()).toBe('3 films');
     fireEvent.click(within(screen.getByText('Engelstalig').closest('.af-chips')).getByText('Alles'));
     expect(telling()).toBe('6 films');
-    // zin in misdaad: alleen La haine; daarna liever geen misdaad haalt hem uit "zin in"
-    const zinIn = screen.getAllByText('Crime').find((b) => !b.getAttribute('aria-label'));
+    // zin in misdaad: alleen La haine; daarna liever geen misdaad haalt hem uit "zin in".
+    // De filmdata noemt het genre zoals TMDB (Crime); de chip zegt Misdaad.
+    expect(screen.queryByText('Crime')).toBeNull();
+    const zinIn = screen.getAllByText('Misdaad').find((b) => !b.getAttribute('aria-label'));
     fireEvent.click(zinIn);
     expect(telling()).toBe('1 film');
-    fireEvent.click(screen.getByLabelText('Liever geen Crime'));
+    fireEvent.click(screen.getByLabelText('Liever geen Misdaad'));
     expect(telling()).toBe('5 films');
     expect(zinIn.getAttribute('aria-pressed')).toBe('false');
   });

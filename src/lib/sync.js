@@ -9,8 +9,8 @@
 //   overschrijven. Lekt de code, dan maak je een nieuwe (wisselCode): de oude
 //   wordt ingetrokken en de kopie daaronder gewist.
 // - Gesynchroniseerd worden je eigen gegevens (kaartjes, sterren, gezien,
-//   dagboek, watchlist, instellingen), niet de filmcache: die haalt elk
-//   apparaat zelf op.
+//   dagboek, watchlist, instellingen, je eigen filmkoppelingen), niet de
+//   filmcache: die haalt elk apparaat zelf op.
 // - Per onderdeel ("kolom") onthoudt elk apparaat hoe het eruitzag bij de
 //   vorige sync. Veranderde het alleen hier, dan gaat het naar de rest;
 //   veranderde het alleen elders, dan komt het hierheen. Veranderde het op
@@ -40,6 +40,7 @@ const perSleutel = (tijd) => (a = {}, b = {}) => {
   return uit;
 };
 export const voegSterrenSamen = perSleutel((v) => v?.at || 0);
+export const voegKoppelingenSamen = perSleutel((v) => v?.at || 0);
 
 // Lijsten zonder dubbele: op een eigen sleutel per regel
 const lijst = (sleutel, sorteer, max) => (a = [], b = []) => {
@@ -91,6 +92,9 @@ export const KOLOMMEN = [
   { naam: 'instellingen', sleutels: ['settings', 'mijnDiensten', 'samenNaam', 'smart', 'verbergGezien', 'dienstKiezerWeg'] },
   { naam: 'voorjou', sleutels: ['shortlist', 'skipped', 'ignored', 'eigenRijen'] },
   { naam: 'smaakmodel', sleutels: ['smaakModel'] },
+  // Je eigen koppelingen (een andere film, "Deze klopt", een serie, geen
+  // film): per film de laatste keus. De filmdata zelf haalt elk apparaat op.
+  { naam: 'koppelingen', sleutels: ['koppelingen'], samen: (a, b) => ({ koppelingen: voegKoppelingenSamen(a.koppelingen, b.koppelingen) }) },
 ];
 export const GESYNCTE_SLEUTELS = KOLOMMEN.flatMap((k) => k.sleutels);
 export const kolomVan = (sleutel) => KOLOMMEN.find((k) => k.sleutels.includes(sleutel));

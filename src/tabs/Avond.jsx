@@ -162,7 +162,7 @@ export default function Avond({ app }) {
     setRemoteBusy(true);
     try {
       const kandidaten = [...basePool].sort(() => Math.random() - 0.5).slice(0, 12)
-        .map((f) => ({ key: f.key, name: f.name, year: f.year, poster: meta[f.key]?.poster || null }));
+        .map((f) => ({ key: f.key, name: f.name, year: f.year, poster: meta[f.key]?.poster || null, id: meta[f.key]?.id || null }));
       const { code } = await createSession(kandidaten, '');
       setRemote({ code, films: kandidaten });
       setRemoteVotes({});
@@ -222,11 +222,15 @@ export default function Avond({ app }) {
   };
 
   const strike = (film) => {
+    if (struckKeys.includes(film.key)) return; // al weg: tikt niemand een beurt weg
     const struck = [...struckKeys, film.key];
     setStruckKeys(struck);
     const left = vetoFilms.filter((f) => !struck.includes(f.key));
     if (left.length === 1) { setChampion(left[0]); app.freshenProviders(left[0].key); }
   };
+
+  // Mis getikt: de laatste veto terug, en die speler is weer aan de beurt
+  const vetoTerug = () => setStruckKeys((s) => s.slice(0, -1));
 
   const pickDuel = (film) => {
     const cur = rounds[rounds.length - 1];
@@ -316,9 +320,16 @@ export default function Avond({ app }) {
           ))}
         </div>
         <p style={{ color: 'var(--fog-dim)', fontSize: 13, marginTop: 16 }}>{tr('avond.vetoHint')}</p>
-        <button type="button" className="linkbtn" style={{ fontSize: 13, color: 'var(--fog)', marginTop: 10 }} onClick={openPitch}>
-          {tr('avond.pitchTerugkijken')}
-        </button>
+        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 10 }}>
+          {struckKeys.length > 0 && (
+            <button type="button" className="linkbtn" style={{ fontSize: 13, color: 'var(--fog)' }} onClick={vetoTerug}>
+              <RotateCcw size={13} style={{ verticalAlign: -2 }} /> {tr('avond.vetoTerug', { name: vetoFilms.find((f) => f.key === struckKeys[struckKeys.length - 1])?.name || '' })}
+            </button>
+          )}
+          <button type="button" className="linkbtn" style={{ fontSize: 13, color: 'var(--fog)' }} onClick={openPitch}>
+            {tr('avond.pitchTerugkijken')}
+          </button>
+        </div>
         {pitchOpen && (
           <Pitch films={left} meta={meta} onKlaar={() => setPitchOpen(false)} tmdbKey={app.tmdbKey}
             geluid={geluidAan} onGeluid={zetGeluidAan} />

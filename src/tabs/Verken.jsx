@@ -9,6 +9,7 @@ import { useForYou } from '../lib/useForYou.js';
 import { fetchExtRatings } from '../lib/omdb.js';
 import { shortlistToCsv, downloadText } from '../lib/csv.js';
 import { useT } from '../lib/i18n.js';
+import { themaNamen } from '../lib/trefwoorden.js';
 import { useLS, filmKey } from '../lib/storage.js';
 import { meld, toonTekst } from '../lib/melding.js';
 import Zoekmachine from './Zoekmachine.jsx';
@@ -336,7 +337,7 @@ export default function Verken({ app }) {
       case 'parels': return tr('verken.rowGems');
       case 'canon': return tr('verken.rowCanon');
       case 'lijst': return tr('verken.rowLijst', { lijst: tr(`verken.lijst${rij.lijst.charAt(0).toUpperCase()}${rij.lijst.slice(1)}`) });
-      case 'thema': return rij.themas?.length ? tr('verken.rowTheme', { themes: rij.themas.join(', ') }) : tr('verken.rowThemePlain');
+      case 'thema': { const th = themaNamen(rij.themas, 3); return th.length ? tr('verken.rowTheme', { themes: th.join(', ') }) : tr('verken.rowThemePlain'); }
       case 'bubbel': return tr('verken.rowBubble');
       case 'dienst': {
         const d = rij.diensten || [];

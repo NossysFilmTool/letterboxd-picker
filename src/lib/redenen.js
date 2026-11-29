@@ -1,5 +1,7 @@
 // De hoofdreden waarom een film in Voor jou staat, in één zin: via welke
 // route kwam hij binnen. Gedeeld door de kaart en het snelbeoordeelscherm.
+import { themaNamen } from './trefwoorden.js';
+
 export function hoofdreden(r, tr, seededOnRatings = true) {
   const oeuvreBron = (r.bronnen || []).find((b) => b.startsWith('oeuvre:'));
   if (oeuvreBron) return tr('verken.fromOeuvre', { name: oeuvreBron.slice(7) });
@@ -10,22 +12,35 @@ export function hoofdreden(r, tr, seededOnRatings = true) {
     if (r.bronnen.includes('aanbevolen') && seededOnRatings) return tr('verken.redenHoog', { names });
     return tr('verken.redenLijst', { names, count: r.seeds.length });
   }
-  if (r.viaTheme?.length) return tr('verken.foundOnThemes', { themes: r.viaTheme.slice(0, 3).join(', ') });
+  const themas = themaNamen(r.viaTheme, 3);
+  if (themas.length) return tr('verken.foundOnThemes', { themes: themas.join(', ') });
   return tr('verken.viaProfile');
 }
+
+// Hoe vaak dezelfde favoriet in één rij als reden mag terugkomen, voordat
+// een andere reden (een andere favoriet, een thema) voorgaat
+const ZELFDE_MAX = 2;
 
 // De korte reden onder een tegel: wat de rij-kop nog niet zegt. In Top voor
 // jou wordt dat "Lijkt op Aftersun" of "Van Kore-eda"; in "Meer van Y" zeggen
 // we niet nog eens "van Y" maar op welke favoriet hij lijkt. Geen goede reden:
 // null (liever niets dan een vage reden).
-export function kortReden(r, rij, tr) {
+//   gebruikt: een Map die de rij meegeeft (favoriet -> hoe vaak al genoemd),
+//   zodat niet elke tegel "Lijkt op Mulholland Drive" zegt
+export function kortReden(r, rij, tr, gebruikt = null) {
   const regisseur = (r.bronnen || []).find((b) => b.startsWith('oeuvre:'))?.slice(7);
   const rijRegisseur = rij?.type === 'oeuvre' ? rij.naam
     : (rij?.type === 'eigen' && rij.rij?.basis === 'maker' ? rij.rij.maker?.naam : null);
   if (regisseur && regisseur !== rijRegisseur) return tr('verken.kortVan', { name: regisseur });
-  const seed = (r.seeds || []).find((s) => !(rij?.type === 'seed' && s === rij.naam));
-  if (seed) return tr('verken.kortLijktOp', { name: seed });
-  const thema = r.gedeeldeThemas?.[0] || r.viaTheme?.[0];
-  if (thema && rij?.type !== 'thema') return tr('verken.kortOver', { thema });
+  const seeds = (r.seeds || []).filter((s) => !(rij?.type === 'seed' && s === rij.naam));
+  const keer = (s) => gebruikt?.get(s) || 0;
+  // De minst genoemde favoriet eerst; bij gelijkspel de volgorde van de film
+  const seed = [...seeds].sort((a, b) => keer(a) - keer(b))[0];
+  const thema = rij?.type !== 'thema' ? themaNamen([...(r.gedeeldeThemas || []), ...(r.viaTheme || [])], 1)[0] : null;
+  if (seed && (keer(seed) < ZELFDE_MAX || !thema)) {
+    gebruikt?.set(seed, keer(seed) + 1);
+    return tr('verken.kortLijktOp', { name: seed });
+  }
+  if (thema) return tr('verken.kortOver', { thema });
   return null;
 }

@@ -1149,6 +1149,7 @@ button.zinwoord { padding: 0; background: none; border: none; border-bottom: 2px
 .archief-film-titel { display: block; margin-top: 6px; font-size: 13px; line-height: 1.2; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .archief-film-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--fog); font-variant-numeric: tabular-nums; }
 .archief-film-sub .eigen { color: var(--dot-g); }
+.archief-film-sub .archief-serie { color: var(--fog-dim); }
 .archief-film:hover .archief-film-titel { text-decoration: underline; text-underline-offset: 3px; }
 .archief-film:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 @media (max-width: 720px) {
@@ -1284,6 +1285,15 @@ button.zs-film { cursor: pointer; }
 .zs-film-titel { font-family: var(--font-kop); font-stretch: 62%; font-weight: 700; font-size: 30px; line-height: 1; overflow-wrap: anywhere; }
 .zs-film-sub { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13.5px; color: var(--fog); font-variant-numeric: tabular-nums; }
 .zs-film-reden { font-size: 12.5px; line-height: 1.35; color: var(--fog); }
+.zs-film-meer { font-size: 12.5px; color: var(--fog); text-decoration: underline; text-underline-offset: 3px; }
+/* Het filmblad (components/FilmBlad.jsx): de la van de kassa, met een film erin */
+.filmblad-kop { display: flex; gap: 14px; align-items: flex-start; }
+.filmblad-poster { flex: none; width: 92px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px; border: 1px solid var(--line); }
+.filmblad-tekst { min-width: 0; }
+.filmblad-titel { margin: 0 0 8px; font-family: var(--font-kop); font-stretch: 62%; font-weight: 700; font-size: 30px; line-height: 1; color: var(--paper); overflow-wrap: anywhere; }
+.filmblad-sub { margin: 0 0 4px; font-size: 13.5px; color: var(--fog); font-variant-numeric: tabular-nums; }
+.filmblad-plot { margin: 16px 0; font-size: 15px; line-height: 1.55; color: var(--paper); }
+.filmblad-knoppen { display: flex; gap: 10px; flex-wrap: wrap; }
 /* Het lot: het licht springt tussen de gelijke films */
 .zs-films.lot .zs-film { opacity: 0.32; }
 .zs-films.lot .zs-film.licht { opacity: 1; }

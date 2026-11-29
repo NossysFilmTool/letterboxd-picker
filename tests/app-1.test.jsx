@@ -713,7 +713,8 @@ describe('V2 smoke (1/4)', () => {
       const k = koppen();
       expect(k[0]).toBe('Top voor jou');
       expect(k[2]).toBe('Meer van Regisseur X');
-      expect(k[4]).toBe('Deelt loneliness met je favorieten');
+      // het thema (TMDB: "loneliness") in het Nederlands
+      expect(k[4]).toBe('Deelt eenzaamheid met je favorieten');
       expect(k.filter((x) => /^Omdat je Fav\d hoog waardeerde$/.test(x)).length).toBe(2);
       expect(calls).toContain('/person/77/movie_credits');
       expect(document.body.textContent).not.toContain('Oude Regisseur');
@@ -898,11 +899,13 @@ describe('V2 smoke (1/4)', () => {
     // Top voor jou: oeuvre gaat voor, anders de favoriet, anders het thema
     expect(kortReden({ bronnen: ['oeuvre:Kore-eda', 'aanbevolen'], seeds: ['Aftersun'] }, top, tr)).toBe('verken.kortVan:Kore-eda');
     expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun'] }, top, tr)).toBe('verken.kortLijktOp:Aftersun');
-    expect(kortReden({ bronnen: ['thema'], gedeeldeThemas: ['grief'] }, top, tr)).toBe('verken.kortOver:grief');
+    // het thema in het Nederlands; een trefwoord zonder vertaling is geen reden
+    expect(kortReden({ bronnen: ['thema'], gedeeldeThemas: ['grief'] }, top, tr)).toBe('verken.kortOver:rouw');
+    expect(kortReden({ bronnen: ['thema'], gedeeldeThemas: ['onbekend trefwoord xyz'] }, top, tr)).toBeNull();
     // in "Omdat je Aftersun..." niet nog eens Aftersun, wel een andere favoriet
     const seedRij = { type: 'seed', naam: 'Aftersun' };
     expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun', 'Close'] }, seedRij, tr)).toBe('verken.kortLijktOp:Close');
-    expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun'], gedeeldeThemas: ['grief'] }, seedRij, tr)).toBe('verken.kortOver:grief');
+    expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun'], gedeeldeThemas: ['grief'] }, seedRij, tr)).toBe('verken.kortOver:rouw');
     // in "Meer van Kore-eda" niet nog eens Kore-eda
     expect(kortReden({ bronnen: ['oeuvre:Kore-eda'], seeds: ['Shoplifters'] }, { type: 'oeuvre', naam: 'Kore-eda' }, tr)).toBe('verken.kortLijktOp:Shoplifters');
     // in de thema-rij geen thema, en zonder echte reden: niets
