@@ -1203,7 +1203,9 @@ describe('Zaalstemming', () => {
       await stuurStem(code, 'Bram', tB, ronde, ['gastfilm|2015', null]);
       await stuurStem(code, 'Cas', tC, ronde, [z.films[0].key, 'gastfilm|2015']);
       await peil();
-      fireEvent.click(await screen.findByText('Sluit de stemming'));
+      // pas sluiten als het scherm de stemmen heeft: tot dan staat de knop uit
+      expect(await screen.findByText('Iedereen heeft gestemd. Sluit de stemming als jullie klaar zijn.')).toBeTruthy();
+      fireEvent.click(screen.getByText('Sluit de stemming'));
       expect(await screen.findByText('Pak het kaartje', {}, { timeout: 4000 })).toBeTruthy();
       expect(document.querySelector('.zs-uitslag-titel').textContent).toBe('Gastfilm');
       fireEvent.click(screen.getByText('Pak het kaartje'));
