@@ -27,13 +27,14 @@ function parseRatings(d) {
 
 // De tweede mening voor een verdacht TMDB-cijfer: IMDb en Metacritic, langs
 // de sleutels tot er een werkt (Voor jou en de zaal). d: filmdata met imdbId,
-// title, year. Geeft { imdb, mc } (imdb null: IMDb kent hem niet), of
+// title, year. Geeft { imdb, mc, ... } (imdb null: IMDb kent hem niet; de
+// rest zoals fetchExtRatings, zodat een filmpagina hem kan hergebruiken), of
 // undefined als het (nu) niet lukte.
 export async function vraagTweedeMening(d, sleutels = []) {
   for (const k of sleutels) {
     try {
       const ext = await fetchExtRatings(d, { name: d.title, year: d.year }, k);
-      return { imdb: ext?.imdb ?? null, mc: ext?.mc ?? null };
+      return { ...ext, imdb: ext?.imdb ?? null, mc: ext?.mc ?? null };
     } catch (e) {
       if (e.message !== 'LIMIT' && e.message !== 'KEY_INVALID') return undefined;
     }

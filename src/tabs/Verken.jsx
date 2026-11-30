@@ -41,7 +41,7 @@ export default function Verken({ app }) {
   const mode = gekozenMode || (Object.keys(meta).length ? 'voorJou' : 'zoeken');
   const {
     net, opnieuw,
-    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail,
+    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail, bewaardeScores,
     mijnDiensten, setMijnDiensten, dienstenKeuze,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   } = useForYou(app, mode === 'voorJou');
@@ -224,17 +224,21 @@ export default function Verken({ app }) {
   const alsVondst = (r, sterk = false) => app.vondst({ key: filmKey(r.title, r.year), id: r.id, name: r.title, year: r.year, poster: r.poster }, { bron: bronVondst, sterk });
   const openDetail = async (r) => {
     alsVondst(r);
-    const bekend = detailCache.current.get(r.id) || null;
     const sleutels = app.omdbKeys || [];
+    // De scores die Voor jou van deze film al bewaarde: dan geen OMDb meer
+    const bewaard = bewaardeScores(r.id);
+    const cache = detailCache.current.get(r.id) || null;
+    const bekend = cache && !cache.ext && bewaard ? { ...cache, ext: bewaard } : cache;
     setOpenFilm({ light: r, detail: bekend });
     // Al compleet; of al opgehaald zonder scores (Vanavond haalt alleen de
     // details): dan alleen de scores er nog bij
     if ((bekend && (bekend.ext || !sleutels.length)) || !app.tmdbKey) return;
     try {
       const d = bekend || await fetchDetailById(r.id, app.tmdbKey);
-      let ext;
+      let ext = bewaard || undefined;
       // Probeer alle sleutels tot er één scores geeft (daglimiet/rotatie)
       for (const k of sleutels) {
+        if (ext) break;
         try { ext = await fetchExtRatings(d, { name: d.title, year: d.year }, k); if (ext) break; }
         catch { /* volgende sleutel */ }
       }

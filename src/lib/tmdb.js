@@ -13,7 +13,18 @@ export const PROXY_KEY = '__proxy__';
 // Effectieve toegang: eigen sleutel wint (override), anders de proxy.
 export const effectiveTmdbKey = (ownKey) => ownKey || (PROXY_URL ? PROXY_KEY : '');
 
-async function get(path, key, params = {}) {
+// Zegt TMDB of de Worker "te druk" (429), dan wachten we zo lang als hij
+// vraagt (Retry-After, hooguit een minuut), anders steeds langer, en na drie
+// pogingen geven we het op: de film komt een volgende keer. Eindeloos
+// opnieuw kloppen helpt niemand en kost bij een volle daglimiet alleen maar
+// verzoeken.
+const POGINGEN = 3;
+const wachtNa = (res, poging) => {
+  const gevraagd = Number(res.headers?.get?.('Retry-After'));
+  return Number.isFinite(gevraagd) && gevraagd > 0 ? Math.min(gevraagd, 60) * 1000 : 1500 * 2 ** poging;
+};
+
+async function get(path, key, params = {}, poging = 0) {
   // Alleen echte waarden meesturen: URLSearchParams maakt van undefined/null
   // anders letterlijk de string "undefined", wat TMDB als lege query afwijst.
   const viaProxy = key === PROXY_KEY;
@@ -25,8 +36,9 @@ async function get(path, key, params = {}) {
   const res = await fetch(viaProxy ? `${PROXY_URL}/3${path}${qs ? `?${qs}` : ''}` : `${BASE}${path}?${qs}`);
   if (res.status === 401) throw new Error('KEY_INVALID');
   if (res.status === 429) {
-    await new Promise((r) => setTimeout(r, 1200));
-    return get(path, key, params);
+    if (poging >= POGINGEN - 1) throw new Error('TMDB 429');
+    await new Promise((r) => setTimeout(r, wachtNa(res, poging)));
+    return get(path, key, params, poging + 1);
   }
   if (!res.ok) throw new Error(`TMDB ${res.status}`);
   return res.json();

@@ -82,7 +82,8 @@ Cloudflare dashboard and deploy.
 
 The free tier allows 100,000 requests and 1,000 KV writes a day. Loading
 film data for 1,000 films takes about 2,000 requests. Sync only writes when
-something changed, a few times an hour at most. A house vote with six
+something changed: at most once every five minutes per device while you use
+it, and once when you leave the tab. A house vote with six
 phones takes about 40 writes and, over a quarter of an hour, roughly 2,500
 reads: the screen checks every four seconds while people join and every
 three while they vote (each check reads the house and every player), a

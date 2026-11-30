@@ -4,12 +4,17 @@ import { logFout } from './foutlog.js';
 import { synchroniseer, wisselCode, kolomVan, vingerafdruk, maakCode, GESYNCTE_SLEUTELS } from './sync.js';
 
 // De sync tussen je apparaten laten lopen (lib/sync.js): bij het openen, als
-// je terugkomt naar het tabblad, en een kwartier-minuut na een wijziging. De
-// stand van dit apparaat staat los opgeslagen ('sync', zelf niet gesynct).
+// je terugkomt naar het tabblad, en na een wijziging: een kwart minuut later,
+// maar hooguit eens per vijf minuten. Ga je weg (een ander tabblad, de app
+// naar de achtergrond), dan gaat wat nog wacht meteen. Elke sync is een
+// schrijfactie op de server, en daar zijn er maar duizend per dag van in het
+// gratis plan van Cloudflare. De stand van dit apparaat staat los opgeslagen
+// ('sync', zelf niet gesynct).
 //   pasToe(sleutels): de app leest die sleutels opnieuw in
 //   uit:              tijdelijk niets doen (bijv. in de demo)
 const NA_WIJZIGING = 15000;
 const MIN_TUSSEN = 60000;
+export const MIN_SCHRIJF = 5 * 60e3;
 
 export function useSync({ pasToe, uit = false }) {
   const [stand, setStand] = useState(() => leesOpslag('sync', null));
@@ -62,14 +67,19 @@ export function useSync({ pasToe, uit = false }) {
     standRef.current = bijgewerkt;
     schrijfOpslag('sync', bijgewerkt);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => nuRef.current(), NA_WIJZIGING);
+    const wacht = Math.max(NA_WIJZIGING, (s.laatst || 0) + MIN_SCHRIJF - Date.now());
+    timer.current = setTimeout(() => nuRef.current(), wacht);
   }), []);
 
   // Bij het openen, en als je terugkomt naar dit tabblad
   useEffect(() => {
     const start = setTimeout(() => nuRef.current(), 1500);
     const terug = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState === 'hidden') {
+        // je gaat weg: wat nog wacht, nu versturen
+        if (Object.keys(standRef.current?.gewijzigd || {}).length) nuRef.current();
+        return;
+      }
       if (Date.now() - (standRef.current?.laatst || 0) > MIN_TUSSEN) nuRef.current();
     };
     document.addEventListener('visibilitychange', terug);

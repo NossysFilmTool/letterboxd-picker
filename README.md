@@ -161,6 +161,11 @@ Version 6 gets the tool ready to be hosted for everyone.
   small films keep their score. What a film page fetches from IMDb now
   counts in For you straight away, and the page of the film in Tonight gets
   its IMDb score too.
+- **Lighter on the servers** (6.4.2): when TMDB or the Worker says it is
+  busy, the tool waits as long as asked and gives up after three tries
+  instead of knocking forever. Sync writes at most once every five minutes
+  per device while you use it, and once when you leave the tab. A film page
+  reuses the scores For you already saved, so it does not ask OMDb again.
 
 ## New in version 5
 
@@ -313,6 +318,13 @@ voorsprong in Voor jou, en laat de zaal de film weg. Oudere kleine films
 houden hun cijfer. Wat een filmpagina van IMDb ophaalt, telt nu meteen mee
 in Voor jou, en de pagina van de film bij Vanavond krijgt zijn IMDb-cijfer
 ook.
+
+Nieuw in 6.4.2: zuiniger met de servers. Zegt TMDB of de Worker dat het
+druk is, dan wacht de tool zo lang als gevraagd en stopt na drie pogingen,
+in plaats van eindeloos opnieuw te kloppen. Sync schrijft hooguit eens per
+vijf minuten per apparaat terwijl je bezig bent, en een keer als je het
+tabblad verlaat. Een filmpagina hergebruikt de scores die Voor jou al
+bewaarde en vraagt OMDb niet opnieuw.
 
 Nieuw in 6.3: tijdens het samen kiezen, in de zaal, bij Voor ons en Op
 afstand, tik je een film aan (of het i-tje op de poster) en lees je waar hij

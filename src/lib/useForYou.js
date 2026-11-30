@@ -141,6 +141,7 @@ export function useForYou(app, actief) {
             if (mening !== undefined) {
               s.imdb = mening.imdb;
               if (mening.mc != null) s.mc = mening.mc;
+              s.ext = mening; // alle scores, voor de filmpagina
             }
           }
           buffer[id] = s;
@@ -174,10 +175,17 @@ export function useForYou(app, actief) {
     if (ext) {
       s.imdb = ext.imdb ?? null;
       if (ext.mc != null) s.mc = ext.mc;
+      s.ext = ext;
     }
     detailSessie.current.add(id);
     detailGeprobeerd.current.add(id);
     setDetails((prev) => snoeiDetails({ ...prev, [id]: s }, detailSessie.current));
+  };
+  // De scores (IMDb, Rotten Tomatoes, Metacritic) die Voor jou van een film
+  // al bewaarde, zodat de filmpagina OMDb niet opnieuw hoeft te vragen
+  const bewaardeScores = (id) => {
+    const d = details[id];
+    return d?.ext && detailVers(d, regio) ? d.ext : null;
   };
 
   const taste = useMemo(
@@ -621,7 +629,7 @@ export function useForYou(app, actief) {
 
   return {
     net, opnieuw,
-    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail,
+    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail, bewaardeScores,
     mijnDiensten, setMijnDiensten, dienstenKeuze,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   };
