@@ -2,10 +2,10 @@
 // (aanbevelingen, vergelijkbaar, oeuvres, profiel, thema's) en scoort elke
 // kandidaat. Los van de weergave, zodat Verken.jsx alleen over het scherm gaat.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GENRES, searchPersons, personFilms, fetchSimilar, fetchRecommendations, discoverGems, discoverByKeywords, fetchDetailById, fetchDiensten, getRegion } from './tmdb.js';
+import { GENRES, searchPersons, personFilms, makerFilms, fetchMakers, fetchSimilar, fetchRecommendations, discoverGems, discoverByKeywords, fetchDetailById, fetchDiensten, getRegion } from './tmdb.js';
 import { useLS } from './storage.js';
 import { buildTaste } from './taste.js';
-import { voegNieuweToe, rangschikRegisseurs } from './rows.js';
+import { voegNieuweToe, rangschikRegisseurs, rangschikMakers } from './rows.js';
 import { bepaalSeeds, scoorKandidaten, detailVers, DETAIL_TTL, DETAIL_VERSIE, STANDAARD_OPTIES } from './kandidaten.js';
 import { normaliseer, handtekening, zoekVragen } from './eigenrijen.js';
 import { useT } from './i18n.js';
@@ -21,6 +21,8 @@ const OEUVRE_TTL = 30 * 24 * 3600e3;
 const DIENSTEN_TTL = 30 * 24 * 3600e3;
 const DETAIL_MAX = 300; // ~250 KB localStorage
 const DETAIL_WERKERS = 6;
+// De makers van je 4★+-films die al filmdata hadden: hooguit zoveel per bezoek
+const MAKERS_PER_SESSIE = 80;
 
 // Alleen wat Voor jou nodig heeft van een filmdetail: looptijd en genres
 // (filters), trefwoorden (thema's en redenen), streamingaanbod en links.
@@ -61,9 +63,16 @@ export const snoeiDetails = (map, beschermd = new Set()) => {
 // Zoeken-tab instant blijft.
 export function useForYou(app, actief) {
   const { t: tr, lang } = useT();
-  const { watchlist, meta, setMeta, ratings, ratedFilms, shortlist, skipped, startEnrich, enrich, metaReady, tmdbKey, seenSet } = app;
+  const { watchlist, meta, setMeta, shortlist, skipped, startEnrich, enrich, metaReady, tmdbKey, seenSet } = app;
+  // Je oordeel zoals de motor het leest: tegen je eigen gemiddelde, met
+  // hartjes, herkijken en recente smaak (lib/oordeel.js). Je sterren zelf
+  // blijven elders zoals ze zijn.
+  const ratings = app.motorRatings || app.ratings;
+  const ratedFilms = app.motorRatedFilms || app.ratedFilms;
 
   const [oeuvres, setOeuvres] = useLS('oeuvres', {});
+  // De films van de andere makers achter je favorieten, per persoon
+  const [makerOeuvres, setMakerOeuvres] = useLS('makerOeuvres', {});
   const [profielCands, setProfielCands] = useState([]);
   const [themeCands, setThemeCands] = useState([]);
   const [dienstCands, setDienstCands] = useState([]); // "Nu op jouw diensten"
@@ -78,6 +87,8 @@ export function useForYou(app, actief) {
   const histTried = useRef(new Set());
   const simTried = useRef(new Set());
   const dirTried = useRef(new Set());
+  const credTried = useRef(new Set()); // films waarvan de makers zijn opgevraagd
+  const makerTried = useRef(new Set()); // makers waarvan de films zijn opgevraagd
   const profielGeladen = useRef(false);
   const themaGeladen = useRef(''); // signatuur van de top-thema's waarop al gejaagd is
   const mounted = useRef(true);
@@ -186,6 +197,8 @@ export function useForYou(app, actief) {
 
   // Regisseurs achter je favorieten, sterkste eerst (bron voor "Meer van X")
   const regisseurs = useMemo(() => rangschikRegisseurs(seeds, meta), [seeds, meta]);
+  // En de andere makers: schrijvers, camera, muziek en de hoofdrollen
+  const makers = useMemo(() => rangschikMakers(seeds, meta, { regisseurs }), [seeds, meta, regisseurs]);
 
   // Profiel-discover op je topgenres; `page` bepaalt hoe diep.
   const profielQueries = (page, streng) => {
@@ -214,6 +227,7 @@ export function useForYou(app, actief) {
   // zijn. Alleen bij unmount stoppen we.
   const seedSig = seeds.slice(0, 24).map((s) => s.key).join('|');
   const dirSig = regisseurs.map((r) => r.naam).join('|');
+  const makerSig = makers.map((m) => m.id).join('|');
   useEffect(() => {
     const key = tmdbKey;
     if (!actief || !key || !seeds.length || blendRunning.current) return;
@@ -223,12 +237,22 @@ export function useForYou(app, actief) {
       const vers = o && Date.now() - (o.at || 0) < OEUVRE_TTL;
       return !vers && !dirTried.current.has(r.naam);
     });
+    // De makers van je 4★+-films die al filmdata hadden (nieuwe filmdata
+    // brengt ze zelf mee), en de films van de makers die terugkomen
+    const credTodo = seeds.filter((s) => meta[s.key]?.id && !meta[s.key].makers && !credTried.current.has(s.key))
+      .slice(0, Math.max(0, MAKERS_PER_SESSIE - credTried.current.size));
+    const makerTodo = makers.filter((m) => {
+      const o = makerOeuvres[m.id];
+      return !(o && Date.now() - (o.at || 0) < OEUVRE_TTL) && !makerTried.current.has(m.id);
+    });
     // Profiel-discover pas als er niets meer verrijkt wordt: dan staat je
     // smaakprofiel (genres, decennia) op z'n volledigst.
     const profielTodo = !profielGeladen.current && !enrich.running;
-    if (!simTodo.length && !dirTodo.length && !profielTodo) return;
+    if (!simTodo.length && !dirTodo.length && !credTodo.length && !makerTodo.length && !profielTodo) return;
     simTodo.forEach((s) => simTried.current.add(s.key));
     dirTodo.forEach((r) => dirTried.current.add(r.naam));
+    credTodo.forEach((s) => credTried.current.add(s.key));
+    makerTodo.forEach((m) => makerTried.current.add(m.id));
     if (profielTodo) profielGeladen.current = true;
     blendRunning.current = true;
     setBlendBusy(true);
@@ -256,6 +280,33 @@ export function useForYou(app, actief) {
             setOeuvres((prev) => ({ ...prev, [r.naam]: { films, at: Date.now() } }));
           } catch { /* oeuvre is bonus */ }
         }
+        // 2b. De makers van je favorieten, per tien tegelijk in de filmdata
+        let bundel = {};
+        const zetMakers = () => {
+          const b = bundel;
+          bundel = {};
+          if (Object.keys(b).length) setMeta((prev) => {
+            const uit = { ...prev };
+            Object.entries(b).forEach(([k, mk]) => { if (uit[k]) uit[k] = { ...uit[k], makers: mk }; });
+            return uit;
+          });
+        };
+        for (const s of credTodo) {
+          if (!mounted.current) return;
+          try {
+            bundel[s.key] = await fetchMakers(meta[s.key].id, key);
+            if (Object.keys(bundel).length >= 10) zetMakers();
+          } catch { /* makers zijn bonus */ }
+        }
+        zetMakers();
+        // 2c. De films van die makers, in hun rol (dezelfde houdbaarheid als de oeuvres)
+        for (const mk of makerTodo) {
+          if (!mounted.current) return;
+          try {
+            const films = await makerFilms(key, mk.id, mk.rol);
+            setMakerOeuvres((prev) => ({ ...prev, [mk.id]: { naam: mk.naam, rol: mk.rol, films, at: Date.now() } }));
+          } catch { /* makers zijn bonus */ }
+        }
         // 3. Profiel-discover: instroom die aan géén bestaande film hangt
         if (profielTodo && mounted.current) {
           const batches = await Promise.all(profielQueries(1, true).map((q) => viaNet(discoverGems(key, q)).catch(() => ({ results: [] }))));
@@ -269,7 +320,7 @@ export function useForYou(app, actief) {
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actief, tmdbKey, seedSig, dirSig, enrich.running, blendTick, poging]);
+  }, [actief, tmdbKey, seedSig, dirSig, makerSig, enrich.running, blendTick, poging]);
 
   // Thema-jacht: films die jouw top-thema's delen, automatisch zodra die
   // bestaan. We jagen op páren thema's die allebei in de film moeten zitten:
@@ -437,6 +488,8 @@ export function useForYou(app, actief) {
     }
     if (b.basis === 'maker') {
       if (page > 1) return []; // een filmografie is in één keer compleet
+      // Een vastgezette maker-rij: schrijver, camera of muziek in die rol
+      if (['schrijver', 'camera', 'muziek'].includes(b.maker.rol)) return makerFilms(tmdbKey, b.maker.id, b.maker.rol).catch(() => []);
       const films = await personFilms(tmdbKey, b.maker.id).catch(() => []);
       return films.filter((f) => (b.maker.rol === 'cast' ? f.rol === 'cast' : f.rol === 'regie'));
     }
@@ -520,7 +573,7 @@ export function useForYou(app, actief) {
       const films = await laadDienst(page);
       setDienstCands((prev) => voegNieuweToe(prev, films));
       setDienstPage(page);
-    } else if (rij.type !== 'oeuvre') {
+    } else if (rij.type !== 'oeuvre' && rij.type !== 'maker') {
       await laadVers();
     }
   };
@@ -532,15 +585,18 @@ export function useForYou(app, actief) {
     () => scoorKandidaten({
       watchlist, meta, ratedFilms, ratings, seenSet, shortlist, skipped,
       oeuvres, profielCands, themeCands, dienstCands, canonCands, prijsLijsten, eigenCands: eigenFilms, details, regio,
+      makers, makerOeuvres,
       taste, seeds, regisseurs, uitleg: tr, model,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [watchlist, meta, ratedFilms, ratings, seenSet, shortlist, skipped, seeds, regisseurs, oeuvres, profielCands, themeCands, dienstCands, canonCands, prijsLijsten, eigenFilms, taste, details, regio, lang, model],
+    [watchlist, meta, ratedFilms, ratings, seenSet, shortlist, skipped, seeds, regisseurs, makers, makerOeuvres, oeuvres, profielCands, themeCands, dienstCands, canonCands, prijsLijsten, eigenFilms, taste, details, regio, lang, model],
   );
 
   const opnieuw = () => {
     simTried.current = new Set();
     dirTried.current = new Set();
+    credTried.current = new Set();
+    makerTried.current = new Set();
     profielGeladen.current = false;
     themaGeladen.current = '';
     setNet('?');
@@ -549,7 +605,7 @@ export function useForYou(app, actief) {
 
   return {
     net, opnieuw,
-    taste, recs, seededOnRatings, seedFilms, regisseurs, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden,
+    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden,
     mijnDiensten, setMijnDiensten, dienstenKeuze,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   };

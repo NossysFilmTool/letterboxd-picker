@@ -134,7 +134,7 @@ export default function App() {
   // schermen vanzelf (lib/storage.js).
   const setters = {
     kaartjes: kaartjes.setKaartjes, ownRatings: bieb.setOwnRatings, seen: bieb.setSeen, gezienOp: bieb.setGezienOp, gezienWeg: bieb.setGezienWeg,
-    history: bieb.setHistory, diary: bieb.setDiary, watchlist: bieb.setWatchlist, watchedLb: bieb.setWatchedLb, watchedFilms: bieb.setWatchedFilms,
+    history: bieb.setHistory, diary: bieb.setDiary, likes: bieb.setLikes, watchlist: bieb.setWatchlist, watchedLb: bieb.setWatchedLb, watchedFilms: bieb.setWatchedFilms,
     ratings: bieb.setRatings, ratedFilms: bieb.setRatedFilms, lbLists: bieb.setLbLists, lbExport: bieb.setLbExport, settings: setSettings, smart: bieb.setSmart,
     shortlist: bieb.setShortlist, skipped: bieb.setSkipped, ignored: bieb.setIgnored, smaakModel: bieb.setSmaakModel, vondsten: kaartjes.setVondsten,
   };
@@ -177,6 +177,9 @@ export default function App() {
     omdbKeys: verrijking.omdbKeys,
     ratings: bieb.mergedRatings, setRatings: bieb.setRatings, lbRatings: bieb.ratings,
     ratedFilms: bieb.mergedRatedFilms, setRatedFilms: bieb.setRatedFilms,
+    // zoals de motor je oordeel leest (lib/oordeel.js); de schaal voor de uitleg
+    motorRatedFilms: bieb.motor.ratedFilms, motorRatings: bieb.motor.ratings, schaal: bieb.motor.schaal,
+    likes: bieb.likes, setLikes: bieb.setLikes,
     ownRatings: bieb.ownRatings, setOwnRatings: bieb.setOwnRatings,
     kaartjesStand: kaartjes.kaartjesStand, geefKaartje: kaartjes.geefKaartje, kaartjeDoorgeklikt: kaartjes.kaartjeDoorgeklikt,
     beantwoordAvond: kaartjes.beantwoordAvond, pasKaartjeAan: kaartjes.pasKaartjeAan, scheurAf: kaartjes.scheurAf,

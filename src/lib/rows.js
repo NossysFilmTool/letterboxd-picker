@@ -45,7 +45,7 @@ export function rangschikRegisseurs(seeds, meta, max = 12, minTop = 4.5) {
     const m = meta[s.key];
     if (!m?.director) return;
     const cur = per.get(m.director) || { naam: m.director, id: null, score: 0, top: 0, genres: new Set() };
-    cur.score += (s.rating || 0) - 3;
+    cur.score += ((s.rating || 0) - 3) * (s.gewicht ?? 1);
     cur.top = Math.max(cur.top, s.rating || 0);
     if (!cur.id && m.directorId) cur.id = m.directorId;
     (m.genres || []).forEach((g) => cur.genres.add(g));
@@ -55,6 +55,41 @@ export function rangschikRegisseurs(seeds, meta, max = 12, minTop = 4.5) {
     .filter((r) => r.top >= minTop)
     .sort((a, b) => b.score - a.score || b.top - a.top)
     .slice(0, max);
+}
+
+// Makers achter je favorieten naast de regisseur: wie het schreef, wie de
+// camera deed, wie de muziek maakte en wie de hoofdrollen speelde (meta.makers,
+// zie tmdb.js). Alleen wie bij minstens twee van je 4★+-films terugkomt (een
+// acteur bij drie, want acteurs spelen in veel films), met minstens één
+// 4,5★+-film. Regisseurs hebben hun eigen rij al; hooguit twee acteurs.
+export function rangschikMakers(seeds, meta, { regisseurs = [], max = 6, minTop = 4.5 } = {}) {
+  const regie = new Set(regisseurs.map((r) => (typeof r === 'string' ? r : r.naam)));
+  const per = new Map();
+  seeds.forEach((s) => {
+    const m = meta[s.key];
+    (m?.makers || []).forEach((p) => {
+      if (!p?.id || regie.has(p.naam)) return;
+      const cur = per.get(p.id) || { id: p.id, naam: p.naam, rollen: {}, score: 0, top: 0, films: 0, genres: new Set() };
+      cur.rollen[p.rol] = (cur.rollen[p.rol] || 0) + 1;
+      cur.score += ((s.rating || 0) - 3) * (s.gewicht ?? 1);
+      cur.top = Math.max(cur.top, s.rating || 0);
+      cur.films++;
+      (m.genres || []).forEach((g) => cur.genres.add(g));
+      per.set(p.id, cur);
+    });
+  });
+  const uit = [];
+  let spelers = 0;
+  [...per.values()]
+    .map((c) => ({ ...c, rol: Object.entries(c.rollen).sort((a, b) => b[1] - a[1])[0][0] }))
+    .filter((c) => c.top >= minTop && c.films >= (c.rol === 'spel' ? 3 : 2))
+    .sort((a, b) => b.score - a.score || b.films - a.films)
+    .forEach((c) => {
+      if (uit.length >= max || (c.rol === 'spel' && spelers >= 2)) return;
+      if (c.rol === 'spel') spelers++;
+      uit.push(c);
+    });
+  return uit;
 }
 
 // Een oeuvre-film hoort in "Meer van X" als hij een genre deelt met de films

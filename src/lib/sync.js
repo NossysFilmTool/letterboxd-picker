@@ -92,6 +92,7 @@ export const KOLOMMEN = [
   { naam: 'instellingen', sleutels: ['settings', 'mijnDiensten', 'samenNaam', 'smart', 'verbergGezien', 'dienstKiezerWeg'] },
   { naam: 'voorjou', sleutels: ['shortlist', 'skipped', 'ignored', 'eigenRijen'] },
   { naam: 'smaakmodel', sleutels: ['smaakModel'] },
+  { naam: 'hartjes', sleutels: ['likes'] },
   // Je eigen koppelingen (een andere film, "Deze klopt", een serie, geen
   // film): per film de laatste keus. De filmdata zelf haalt elk apparaat op.
   { naam: 'koppelingen', sleutels: ['koppelingen'], samen: (a, b) => ({ koppelingen: voegKoppelingenSamen(a.koppelingen, b.koppelingen) }) },

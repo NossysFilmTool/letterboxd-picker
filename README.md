@@ -129,6 +129,28 @@ Version 6 gets the tool ready to be hosted for everyone.
   rate limiting of Cloudflare; the app takes its Worker address from
   `VITE_PROXY_URL` when it is built. The house vote asks the Worker less
   often while everyone waits in the lobby. See `worker/README.md`.
+- **Your stars, read your way** (6.4): if you give stars more generously or
+  more strictly than most people, For you takes that into account. For a
+  generous rater a 4★ no longer counts as a film you liked; for a strict one
+  a 2★ is no longer a letdown. Your 5★ stays your best film, and your stars
+  themselves stay as they are. The yearbook says how For you reads yours.
+- **Hearts, rewatches and recent taste** (6.4): films you gave a heart on
+  Letterboxd (from the ZIP export) and films you watched again count too,
+  and what you watched or rated in recent years weighs more than what you
+  saw long ago.
+- **Less pull towards famous films** (6.4): a film that turns up next to
+  almost all of your films says little about you and counts for less, and
+  the top of For you gets the same mix of well-known and lesser-known films
+  as your favourites.
+- **The other makers** (6.4): besides directors, For you looks at the
+  writers, cinematographers, composers and lead actors of your favourites,
+  with a row such as "Shot by ...".
+- **Measure each part** (6.4): in the yearbook, "What does each part add?"
+  turns these parts off one at a time and counts how many hidden favourites
+  For you still finds. The measurement also shows well-known and
+  lesser-known favourites apart.
+- **The screen of the house vote** (6.4): tap a film on the big screen for
+  the story, the director and the trailer, as on the phones.
 
 ## New in version 5
 
@@ -253,6 +275,23 @@ export blijft op je telefoon. Tijdens de trailers zie je op je telefoon
 welke er draait en kun je alvast stemmen, en na afloop gaat iedereen naar
 huis met het kaartje: te bewaren in de eigen kaartjesdoos of te delen als
 plaatje.
+
+Nieuw in 6.4: Voor jou leest je sterren zoals jij ze geeft. Geef je ruimer
+dan de meeste mensen, dan telt een 4★ niet meer als een film die je goed
+vond; ben je strenger, dan is een 2★ geen tegenvaller meer. Je 5★ blijft je
+beste film, en je sterren zelf blijven zoals ze zijn; het jaarboek zegt hoe
+Voor jou de jouwe leest. Je hartjes op Letterboxd (uit de ZIP-export) en de
+films die je opnieuw keek tellen mee, en wat je de laatste jaren keek of
+beoordeelde weegt zwaarder dan wat lang geleden is. Een film die naast
+bijna al je films opduikt, zegt weinig over jou en telt minder, en de top
+van Voor jou krijgt dezelfde mix van bekend en minder bekend als je
+favorieten. Naast regisseurs kijkt Voor jou ook naar de schrijvers,
+cameramensen, componisten en hoofdrolspelers van je favorieten, met een rij
+als "Geschoten door ...". In het jaarboek zet "Wat levert elk onderdeel op?"
+deze onderdelen een voor een uit en telt hoeveel verborgen favorieten Voor
+jou dan nog terugvindt; de meting laat bekende en minder bekende favorieten
+apart zien. En op het grote scherm van de zaal tik je nu ook een film aan
+voor het verhaal, de regie en de trailer.
 
 Nieuw in 6.3: tijdens het samen kiezen, in de zaal, bij Voor ons en Op
 afstand, tik je een film aan (of het i-tje op de poster) en lees je waar hij

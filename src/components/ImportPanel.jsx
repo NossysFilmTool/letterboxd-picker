@@ -40,13 +40,14 @@ export default function ImportPanel({ app, hero }) {
       // Diff t.o.v. de huidige staat, vóórdat we iets vervangen
       const diff = importDiff(huidig, res);
       const nieuw = pasExportToe(huidig, res);
-      if (!['watchlist', 'watchedLb', 'ratings', 'diary', 'lbLists'].some((k) => nieuw[k])) {
+      if (!['watchlist', 'watchedLb', 'ratings', 'diary', 'lbLists', 'likes'].some((k) => nieuw[k])) {
         meld(tr('imp.noFiles'), { soort: 'fout' });
       } else {
         if (nieuw.watchlist) app.setWatchlist(nieuw.watchlist);
         if (nieuw.watchedLb) { app.setWatchedLb(nieuw.watchedLb); app.setWatchedFilms(nieuw.watchedFilms); }
         if (nieuw.ratings) { app.setRatings(nieuw.ratings); app.setRatedFilms(nieuw.ratedFilms); app.setOwnRatings(nieuw.ownRatings); }
         if (nieuw.diary) app.setDiary(nieuw.diary);
+        if (nieuw.likes) app.setLikes(nieuw.likes);
         if (nieuw.lbLists) app.setLbLists(nieuw.lbLists);
         if (nieuw.lbExport) app.setLbExport(nieuw.lbExport);
         if (nieuw.watchlist) app.setDemoMode(false); // echte import vervangt de demo

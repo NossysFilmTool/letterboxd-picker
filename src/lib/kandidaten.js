@@ -8,8 +8,10 @@ import { beoordeelCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
 import { getLang } from './i18n.js';
 import { themaNamen } from './trefwoorden.js';
 import { buildTaste, matchScore } from './taste.js';
-import { plekGewicht, rangschikRegisseurs, pastInOeuvre, sorteerOpSterkte } from './rows.js';
+import { plekGewicht, rangschikRegisseurs, rangschikMakers, pastInOeuvre, sorteerOpSterkte } from './rows.js';
 import { degelijk } from './foryou.js';
+import { motorOordelen } from './oordeel.js';
+import { alomtegenwoordig, kalibreer } from './bekendheid.js';
 
 export const DETAIL_TTL = 14 * 24 * 3600e3; // streamingaanbod wisselt; twee weken is vers genoeg
 // Versie 2: met lijsten, bioscooprelease en reeks (voor opgeblazen cijfers).
@@ -21,8 +23,16 @@ export const detailVers = (d, regio, nu = Date.now()) => !!d && d.regio === regi
 // Standaard staan alle onderdelen aan; de meetlat kan ze los uitzetten om te
 // zien wat elk onderdeel oplevert.
 // watchlist: gewicht van je watchlist als bron; profielFav: taal en bekendheid
-// van je smaak uit je hoog beoordeelde films (beide gemeten op een echt profiel).
-export const STANDAARD_OPTIES = { kruis: true, anti: true, idf: true, regisseur: true, regisseurs: 12, watchlist: 0.4, profielFav: true };
+// van je smaak uit je hoog beoordelde films (beide gemeten op een echt profiel).
+// relatief, hartjes, herkijken, recent: hoe de motor je oordeel leest (lib/oordeel.js);
+// lift en kalibratie: de rem op bekende films (lib/bekendheid.js); makers:
+// schrijvers, camera, muziek en acteurs achter je favorieten.
+export const STANDAARD_OPTIES = {
+  kruis: true, anti: true, idf: true, regisseur: true, regisseurs: 12, watchlist: 0.4, profielFav: true,
+  relatief: true, hartjes: true, herkijken: true, recent: true, lift: true, kalibratie: true, makers: true,
+};
+// De onderdelen die de meetlat een voor een kan uitzetten (Jaarboek)
+export const ONDERDELEN = ['relatief', 'hartjes', 'herkijken', 'recent', 'lift', 'kalibratie', 'makers'];
 
 // Al je beoordelingen op één hoop: Letterboxd-ratings van films op je
 // watchlist plus je ratings.csv (die laatste wint bij dubbel).
@@ -53,6 +63,7 @@ export function bepaalAntiSeeds({ watchlist, ratings, ratedFilms, meta }) {
 export function scoorKandidaten({
   watchlist, meta, ratedFilms, ratings = {}, seenSet = new Set(), shortlist = [], skipped = [],
   oeuvres = {}, profielCands = [], themeCands = [], dienstCands = [], canonCands = [], prijsLijsten = [], eigenCands = {}, details = {}, regio = 'NL',
+  makers = [], makerOeuvres = {},
   taste, seeds, regisseurs, uitleg = (k) => k, opties = STANDAARD_OPTIES, model = null,
 }) {
   const geleerd = modelGeldig(model) ? model : null;
@@ -92,7 +103,8 @@ export function scoorKandidaten({
   };
 
   gewogenSeeds.forEach((seed) => {
-    const w = (seed.rating || 3.5) - 3; // 4★ = 1, 5★ = 2
+    // 4★ = 1, 5★ = 2; recent beoordeeld telt zwaarder (lib/oordeel.js)
+    const w = ((seed.rating || 3.5) - 3) * (seed.gewicht ?? 1);
     // /recommendations (kijkgedrag) is de hoofdbron; /similar (metadata) is
     // veel ruiser en weegt daarom half zo zwaar. De plek in TMDB's lijst telt mee.
     const recsS = meta[seed.key]?.recs || [];
@@ -122,6 +134,20 @@ export function scoorKandidaten({
       if (pastInOeuvre(r, reg.genres)) voegToe(r, gewicht, `oeuvre:${reg.naam}`, null);
     });
   });
+  // De andere makers achter je favorieten (schrijver, camera, muziek, de
+  // hoofdrollen): lichter dan een regisseur, en ook alleen in het genre van
+  // wat jij van ze waardeert
+  if (opties.makers !== false) {
+    makers.forEach((mk) => {
+      const gewicht = Math.min(2.5, 0.5 + 0.3 * mk.score);
+      makerOeuvres[mk.id]?.films?.forEach((r) => {
+        if (!pastInOeuvre(r, mk.genres)) return;
+        voegToe(r, gewicht, `maker:${mk.id}`, null);
+        const cur = agg.get(r.id);
+        if (cur && !cur.maker) cur.maker = { naam: mk.naam, rol: mk.rol };
+      });
+    });
+  }
   profielCands.forEach((r) => voegToe(r, 0.7, 'profiel', null));
   themeCands.forEach((r) => voegToe(r, 0.85, 'thema', null));
   dienstCands.forEach((r) => voegToe(r, 0.8, 'dienst', null));
@@ -137,7 +163,7 @@ export function scoorKandidaten({
   const anti = new Map();
   if (opties.anti) {
     bepaalAntiSeeds({ watchlist, ratings, ratedFilms, meta }).forEach((a) => {
-      const zwaarte = 3 - a.rating;
+      const zwaarte = (3 - a.rating) * (a.gewicht ?? 1);
       const recsA = meta[a.key].recs;
       recsA.forEach((r, i) => {
         const cur = anti.get(r.id) || { score: 0, namen: [] };
@@ -157,6 +183,9 @@ export function scoorKandidaten({
   const afgewezenRegisseurs = new Set(metReden('regisseur').map((s) => s.director).filter(Boolean));
 
   const topThemaNamen = new Map((taste.topThemes || []).map((t) => [t.id, t.name]));
+  // Een kandidaat die bij bijna al je films opduikt (de bekende titels), zegt
+  // weinig over jou: hij telt minder zwaar mee (lib/bekendheid.js)
+  const alom = opties.lift === false ? () => 1 : alomtegenwoordig(meta);
   // Met details: echte looptijd, genres, trefwoorden (thema-match), aanbod,
   // en wat nodig is om een opgeblazen cijfer te herkennen
   const samengevoegd = [...agg.values()].map(({ seedSet, ...kaal }) => {
@@ -189,8 +218,8 @@ export function scoorKandidaten({
     // Kruisbevestiging: het aantal onafhankelijke routes naar deze film
     // (elke favoriet telt apart, plus oeuvre, profiel, thema en dienst).
     // Eén lijst is ruis; de overlap tussen lijsten is signaal.
-    const routes = seedSet.size + r.bronnen.filter((b) => b.startsWith('oeuvre:') || b === 'profiel' || b === 'thema' || b === 'dienst').length;
-    let waarde = r.waarde;
+    const routes = seedSet.size + r.bronnen.filter((b) => b.startsWith('oeuvre:') || b.startsWith('maker:') || b === 'profiel' || b === 'thema' || b === 'dienst').length;
+    let waarde = r.waarde * alom(r.id);
     if (opties.kruis && routes > 1) waarde *= 1 + 0.3 * (routes - 1);
     const a = anti.get(r.id);
     if (a) waarde /= 1 + a.score;
@@ -250,32 +279,46 @@ export const steekproef = (lijst, max) => (lijst.length <= max
 
 // Eén ronde van de meetlat (en de training): de aanbevelingen opbouwen alsof
 // je de films in `weg` nooit zag. Alleen met gecachete data, geen netwerk.
+//   likes, diary: je hartjes en je dagboek (lib/oordeel.js); makerOeuvres: de
+//   films van de andere makers, per persoon (de cache van Voor jou)
 export function bouwRonde({
-  watchlist, meta, ratedFilms, ratings = {}, seenSet = new Set(), oeuvres = {}, details = {}, regio = 'NL',
+  watchlist, meta, ratedFilms, ratings = {}, seenSet = new Set(), oeuvres = {}, makerOeuvres = {}, details = {}, regio = 'NL',
+  likes = [], diary = [],
 }, weg, { opties = STANDAARD_OPTIES, model = null } = {}) {
+  const o = { ...STANDAARD_OPTIES, ...opties };
   const metaZonder = weg.size ? Object.fromEntries(Object.entries(meta).filter(([k]) => !weg.has(k))) : meta;
   const wl = watchlist.filter((f) => !weg.has(f.key));
   const rf = ratedFilms.filter((f) => !weg.has(f.key));
   const rt = Object.fromEntries(Object.entries(ratings).filter(([k]) => !weg.has(k)));
   const seen = new Set([...seenSet].filter((k) => !weg.has(k)));
-  const taste = buildTaste({ watchlist: wl, ratedFilms: rf, meta: metaZonder, idf: opties.idf, profielUitFavorieten: opties.profielFav });
-  const seeds = bepaalSeeds({ watchlist: wl, ratings: rt, ratedFilms: rf, meta: metaZonder });
-  const regisseurs = rangschikRegisseurs(seeds, metaZonder, opties.regisseurs || 12, opties.regisseurMin ?? 4.5);
+  // Zoals de motor je oordeel leest, zonder de verborgen films
+  const oordeel = motorOordelen({
+    watchlist: wl, ratedFilms: rf, ratings: rt,
+    likes: likes.filter((f) => !weg.has(f.key)), diary: diary.filter((d) => !weg.has(d.key)),
+  }, o);
+  const taste = buildTaste({ watchlist: wl, ratedFilms: oordeel.ratedFilms, meta: metaZonder, idf: o.idf, profielUitFavorieten: o.profielFav });
+  const seeds = bepaalSeeds({ watchlist: wl, ratings: oordeel.ratings, ratedFilms: oordeel.ratedFilms, meta: metaZonder });
+  const regisseurs = rangschikRegisseurs(seeds, metaZonder, o.regisseurs || 12, o.regisseurMin ?? 4.5);
+  const makers = o.makers ? rangschikMakers(seeds, metaZonder, { regisseurs }) : [];
   const { recs } = scoorKandidaten({
-    watchlist: wl, meta: metaZonder, ratedFilms: rf, ratings: rt, seenSet: seen, oeuvres, details, regio,
-    taste, seeds, regisseurs, opties, model,
+    watchlist: wl, meta: metaZonder, ratedFilms: oordeel.ratedFilms, ratings: oordeel.ratings, seenSet: seen, oeuvres, makers, makerOeuvres, details, regio,
+    taste, seeds, regisseurs, opties: o, model,
   });
-  return { gerangschikt: sorteerOpSterkte(recs.filter(degelijk)), seeds, regisseurs };
+  const gesorteerd = sorteerOpSterkte(recs.filter(degelijk));
+  return { gerangschikt: o.kalibratie ? kalibreer(gesorteerd, taste.bekendheid, { n: 50 }) : gesorteerd, seeds, regisseurs, makers };
 }
 
 export function meetlat({
-  watchlist, meta, ratedFilms, ratings = {}, seenSet = new Set(), oeuvres = {}, details = {}, regio = 'NL',
+  watchlist, meta, ratedFilms, ratings = {}, seenSet = new Set(), oeuvres = {}, makerOeuvres = {}, details = {}, regio = 'NL',
+  likes = [], diary = [],
   opties = STANDAARD_OPTIES, topN = 50, maxProef = 40, model = null,
 }) {
+  // Welke films verborgen worden, hangt alleen af van je eigen sterren (niet
+  // van de opties): zo meet elke variant op precies dezelfde favorieten
   const favorieten = alleRatings({ watchlist, ratings, ratedFilms }).filter((f) => f.rating >= 4.5 && meta[f.key]?.id);
   if (favorieten.length < MEET_MIN) return { genoeg: false, favorieten: favorieten.length };
   const proef = steekproef(favorieten, maxProef);
-  const data = { watchlist, meta, ratedFilms, ratings, seenSet, oeuvres, details, regio };
+  const data = { watchlist, meta, ratedFilms, ratings, seenSet, oeuvres, makerOeuvres, details, regio, likes, diary };
   const ronde = (weg) => bouwRonde(data, weg, { opties, model });
   const perFilm = [];
   let poelTotaal = 0;
@@ -287,6 +330,15 @@ export function meetlat({
     perFilm.push({ name: film.name, year: film.year, votes: meta[film.key].votes ?? null, positie: rang.has(id) ? rang.get(id) + 1 : null });
   }
   const gevonden = perFilm.filter((p) => p.positie != null && p.positie <= topN).length;
+  // Bekende favorieten zijn makkelijker terug te vinden (TMDB raadt ze overal
+  // aan). Daarom apart: de bekendste helft en de minder bekende helft.
+  const stemmenProef = perFilm.map((p) => p.votes).filter((v) => v != null).sort((a, b) => a - b);
+  const grens = stemmenProef.length >= 4 ? stemmenProef[Math.floor(stemmenProef.length / 2)] : null;
+  const groep = (bekend) => {
+    const g = perFilm.filter((p) => p.votes != null && (p.votes >= grens) === bekend);
+    return { n: g.length, gevonden: g.filter((p) => p.positie != null && p.positie <= topN).length };
+  };
+  const perBekendheid = grens == null ? null : { grens, bekend: groep(true), minder: groep(false) };
 
   // Diagnose: waar zit het, bij het bereik of bij de rangschikking?
   const mediaan = (lijst) => {
@@ -317,9 +369,45 @@ export function meetlat({
     favorieten: favorieten.length,
     gevonden,
     pct: Math.round((100 * gevonden) / perFilm.length),
+    perBekendheid,
     inPoel: perFilm.filter((p) => p.positie != null).length,
     topN,
     diagnose,
     perFilm: perFilm.sort((a, b) => (a.positie ?? 1e9) - (b.positie ?? 1e9)),
   };
+}
+
+// Wat levert elk onderdeel op? De meetlat met alles aan, en dan telkens één
+// onderdeel uit (de rest gelijk). Alleen onderdelen waarvoor je gegevens hebt
+// (geen hartjes in je export: dan valt er niets te meten). Tussen de metingen
+// krijgt het scherm lucht.
+export function heeftGegevens(onderdeel, { likes = [], diary = [], ratedFilms = [], makerOeuvres = {} } = {}) {
+  if (onderdeel === 'hartjes') return likes.length > 0;
+  if (onderdeel === 'herkijken') {
+    const keer = {};
+    return diary.some((d) => d.rewatch || (keer[d.key] = (keer[d.key] || 0) + 1) > 1);
+  }
+  if (onderdeel === 'recent') return diary.length > 0 || ratedFilms.some((f) => f.datum || f.at);
+  if (onderdeel === 'makers') return Object.keys(makerOeuvres).length > 0;
+  return true;
+}
+
+export async function meetOnderdelen(data, {
+  opties = STANDAARD_OPTIES, model = null, onVoortgang = () => {}, pauze = () => new Promise((r) => setTimeout(r, 0)),
+} = {}) {
+  const relevant = ONDERDELEN.filter((k) => opties[k] !== false && heeftGegevens(k, data));
+  const totaal = relevant.length + 1;
+  onVoortgang(0, totaal, null);
+  await pauze();
+  const basis = meetlat({ ...data, opties, model });
+  if (!basis.genoeg) return { genoeg: false, favorieten: basis.favorieten };
+  const onderdelen = [];
+  for (let i = 0; i < relevant.length; i++) {
+    onVoortgang(i + 1, totaal, relevant[i]);
+    await pauze();
+    const m = meetlat({ ...data, opties: { ...opties, [relevant[i]]: false }, model });
+    // verschil > 0: met dit onderdeel komen er meer favorieten terug
+    onderdelen.push({ onderdeel: relevant[i], gevonden: m.gevonden, pct: m.pct, verschil: basis.gevonden - m.gevonden });
+  }
+  return { genoeg: true, basis, onderdelen };
 }

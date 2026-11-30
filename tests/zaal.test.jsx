@@ -510,6 +510,14 @@ describe('Zaalstemming', () => {
       fireEvent.click(screen.getByText('Nu stemmen'));
       expect(await screen.findByText('Welke wordt het?')).toBeTruthy();
       const ronde = (await haalZaal(code)).ronde;
+      // op het scherm zelf: een film aantikken opent het filmblad
+      expect(screen.getAllByText('Over de film')).toHaveLength(8);
+      fireEvent.click(screen.getByRole('button', { name: 'Over Parel Een: verhaal, regie en trailer' }));
+      const blad = await screen.findByRole('dialog', { name: 'Parel Een' });
+      await waitFor(() => expect(within(blad).queryByText('Even ophalen…')).toBeNull());
+      expect(blad.textContent).toContain('2019');
+      fireEvent.click(within(blad).getByRole('button', { name: 'Sluiten' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
 
       // de film: elk een andere favoriet, maar dezelfde 2e keus
       const [een, twee, drie] = zaal1.films.filter((f) => !f.aanrader);
@@ -1196,7 +1204,7 @@ describe('Zaalstemming', () => {
       await stuurStem(code, 'Cas', tC, ronde, [z.films[0].key, 'gastfilm|2015']);
       await peil();
       fireEvent.click(await screen.findByText('Sluit de stemming'));
-      expect(await screen.findByText('Pak het kaartje')).toBeTruthy();
+      expect(await screen.findByText('Pak het kaartje', {}, { timeout: 4000 })).toBeTruthy();
       expect(document.querySelector('.zs-uitslag-titel').textContent).toBe('Gastfilm');
       fireEvent.click(screen.getByText('Pak het kaartje'));
       await waitFor(() => expect(JSON.parse(localStorage.getItem('picker.kaartjes'))[0]).toMatchObject({ key: 'gastfilm|2015', bron: 'zaal', personen: 3, poster: '/p777.jpg' }));

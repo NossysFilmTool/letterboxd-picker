@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLS, useMetaStore } from '../lib/storage.js';
 import { volgAanbod } from '../lib/aanbod.js';
 import { buildTaste } from '../lib/taste.js';
+import { motorOordelen } from '../lib/oordeel.js';
 
 // Je bibliotheek: wat je wilt zien, wat je zag en beoordeelde, wat je
 // wegklikte, en de filmdata (in IndexedDB). Plus wat alle schermen daaruit
@@ -27,6 +28,8 @@ export function useBibliotheek() {
   // je eigen thematische lijsten
   const [diary, setDiary] = useLS('diary', []);
   const [lbLists, setLbLists] = useLS('lbLists', []);
+  // Je hartjes op Letterboxd (likes/films.csv uit de export): { key, name, year, datum }
+  const [likes, setLikes] = useLS('likes', []);
   // Van welke export je watchlist komt: { naam, datum, films } (lib/csv.js)
   const [lbExport, setLbExport] = useLS('lbExport', null);
   // Antwoorden op "gekeken?"-vragen, per pick-datum: 'rated' | 'seen' | 'no'
@@ -52,11 +55,18 @@ export function useBibliotheek() {
   }), [ratings, ownRatings]);
   const mergedRatedFilms = useMemo(() => ([
     ...ratedFilms.filter((f) => !(f.key in ownRatings)),
-    ...Object.entries(ownRatings).map(([key, v]) => ({ key, name: v.name, year: v.year, rating: v.rating })),
+    ...Object.entries(ownRatings).map(([key, v]) => ({ key, name: v.name, year: v.year, rating: v.rating, at: v.at })),
   ]), [ratedFilms, ownRatings]);
+  // Hoe de motor (Voor jou, je smaakprofiel, de match) je oordeel leest: tegen
+  // je eigen gemiddelde, met hartjes, herkijken en recente smaak. Je sterren
+  // zelf blijven zoals ze zijn (lib/oordeel.js).
+  const motor = useMemo(
+    () => motorOordelen({ watchlist, ratedFilms: mergedRatedFilms, ratings: mergedRatings, likes, diary }),
+    [watchlist, mergedRatedFilms, mergedRatings, likes, diary],
+  );
   const taste = useMemo(
-    () => buildTaste({ watchlist, ratedFilms: mergedRatedFilms, meta, shortlist, skipped }),
-    [watchlist, mergedRatedFilms, meta, shortlist, skipped],
+    () => buildTaste({ watchlist, ratedFilms: motor.ratedFilms, meta, shortlist, skipped }),
+    [watchlist, motor, meta, shortlist, skipped],
   );
   const ignoredSet = useMemo(() => new Set(ignored), [ignored]);
   // De lijst zonder wat geen film is. Eén keer per wijziging, niet bij elke
@@ -110,6 +120,7 @@ export function useBibliotheek() {
     setGezienOp({});
     setGezienWeg({});
     setDiary([]);
+    setLikes([]);
     setLbLists([]);
     setLbExport(null);
     setSeen([]);
@@ -127,7 +138,7 @@ export function useBibliotheek() {
     ownRatings, setOwnRatings,
     seen, setSeen, seenSet, gezienOp, setGezienOp, gezienWeg, setGezienWeg,
     meta, setMeta, metaReady, metaRef,
-    history, setHistory, diary, setDiary, lbLists, setLbLists, lbExport, setLbExport, followups, setFollowups,
+    history, setHistory, diary, setDiary, likes, setLikes, motor, lbLists, setLbLists, lbExport, setLbExport, followups, setFollowups,
     shortlist, setShortlist, skipped, setSkipped,
     smaakModel, setSmaakModel, ignored, setIgnored, ignoredSet,
     smart, setSmart, demoMode, setDemoMode,

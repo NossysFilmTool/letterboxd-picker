@@ -4,7 +4,8 @@ import Winner from '../components/Winner.jsx';
 import { buildTaste } from '../lib/taste.js';
 import { GENRES, genreLabel, genreNaam, getRegion } from '../lib/tmdb.js';
 import { themaNamen } from '../lib/trefwoorden.js';
-import { meetlat, STANDAARD_OPTIES } from '../lib/kandidaten.js';
+import { meetlat, meetOnderdelen, STANDAARD_OPTIES } from '../lib/kandidaten.js';
+import { favorietVanaf, tegenvallerTot } from '../lib/oordeel.js';
 import { verzamelVoorbeelden, leerEnToets, watGeleerd } from '../lib/model.js';
 import { useLS } from '../lib/storage.js';
 
@@ -96,13 +97,33 @@ export default function Inzicht({ app }) {
   
   // De meetlat van Voor jou: draait lokaal op wat al gecachet is
   const [oeuvres] = useLS('oeuvres', {});
+  const [makerOeuvres] = useLS('makerOeuvres', {});
   const [kandDetails] = useLS('kandDetails', {});
   const [meting, setMeting] = useState(null);
   const actiefModel = app.smaakModel?.aan ? app.smaakModel : null;
-  const meet = () => setMeting(meetlat({
-    watchlist, meta, ratedFilms: ratedFilms || [], ratings: ratings || {}, seenSet, oeuvres, details: kandDetails, regio: getRegion(),
-    model: actiefModel,
-  }));
+  // Wat de meetlat en het leren nodig hebben: je eigen sterren (de motor
+  // rekent ze zelf om, lib/oordeel.js), je hartjes, je dagboek en de caches
+  const meetData = () => ({
+    watchlist, meta, ratedFilms: ratedFilms || [], ratings: ratings || {}, seenSet, oeuvres, makerOeuvres, details: kandDetails, regio: getRegion(),
+    likes: app.likes || [], diary: app.diary || [],
+  });
+  const meet = () => setMeting(meetlat({ ...meetData(), model: actiefModel }));
+  // Wat levert elk onderdeel op? Telkens één uit, de rest gelijk
+  const [onderdelen, setOnderdelen] = useState(null); // { bezig: { n, totaal, wat } } of de uitkomst
+  const meetElkOnderdeel = async () => {
+    if (onderdelen?.bezig) return;
+    setOnderdelen({ bezig: { n: 0, totaal: 1, wat: null } });
+    try {
+      const uit = await meetOnderdelen(meetData(), {
+        model: actiefModel,
+        onVoortgang: (n, totaal, wat) => setOnderdelen({ bezig: { n, totaal, wat } }),
+      });
+      setOnderdelen(uit);
+      if (uit.genoeg) setMeting(uit.basis);
+    } catch {
+      setOnderdelen(null);
+    }
+  };
 
   // Fase 8: leren van je beoordelingen. Dezelfde rondes als de meetlat, dus
   // een paar seconden rekenwerk; tussen de rondes krijgt het scherm lucht.
@@ -113,10 +134,7 @@ export default function Inzicht({ app }) {
     setLeerMelding(null);
     setLeren({ n: 0, totaal: 1 });
     try {
-      const data = {
-        watchlist, meta, ratedFilms: ratedFilms || [], ratings: ratings || {}, seenSet, oeuvres, details: kandDetails, regio: getRegion(),
-        shortlist: shortlist || [], skipped: skipped || [],
-      };
+      const data = { ...meetData(), shortlist: shortlist || [], skipped: skipped || [] };
       const v = await verzamelVoorbeelden(data, { onVoortgang: (n, totaal) => setLeren({ n, totaal }) });
       if (!v.genoeg) { setLeerMelding(tr('inzicht.meetTeWeinig', { count: v.favorieten })); return; }
       const m = leerEnToets(v.records);
@@ -131,7 +149,7 @@ export default function Inzicht({ app }) {
   const fmtDatum = (ms) => { try { return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long' }).format(new Date(ms)); } catch { return ''; } };
 
   const smaak = useMemo(() => {
-    const tp = buildTaste({ watchlist, ratedFilms: ratedFilms || [], meta, shortlist: shortlist || [], skipped: skipped || [], idf: STANDAARD_OPTIES.idf, profielUitFavorieten: STANDAARD_OPTIES.profielFav });
+    const tp = buildTaste({ watchlist, ratedFilms: app.motorRatedFilms || ratedFilms || [], meta, shortlist: shortlist || [], skipped: skipped || [], idf: STANDAARD_OPTIES.idf, profielUitFavorieten: STANDAARD_OPTIES.profielFav });
     const lblFromEn = (en) => { const gg = GENRES.find((x) => x.en === en); return gg ? genreLabel(gg) : en; };
     const g = Object.entries(tp.genres).map(([en, v]) => [lblFromEn(en), v]).sort((a, b) => b[1] - a[1]);
     const d = Object.entries(tp.decades).sort((a, b) => b[1] - a[1]);
@@ -244,6 +262,15 @@ export default function Inzicht({ app }) {
             votes: smaak.medianVotes >= 1000 ? `${Math.round(smaak.medianVotes / 1000)}k` : smaak.medianVotes,
             verdict: esc(smaak.medianVotes < 2000 ? tr('inzicht.famDeep') : smaak.medianVotes < 10000 ? tr('inzicht.famMix') : tr('inzicht.famEstablished')),
           }) }} />
+          {/* Hoe Voor jou je sterren leest: tegen je eigen gemiddelde (lib/oordeel.js) */}
+          {app.schaal?.n >= 20 && (
+            <p style={{ fontSize: 14, color: 'var(--fog)' }}>
+              {tr(app.schaal.verschuiving > 0 ? 'inzicht.schaalRuim' : app.schaal.verschuiving < 0 ? 'inzicht.schaalStreng' : 'inzicht.schaalGewoon', {
+                gem: decimaal(app.schaal.ruw.toFixed(1)), fav: decimaal(favorietVanaf(app.schaal)), laag: decimaal(tegenvallerTot(app.schaal) ?? 0.5),
+              })}
+              {(app.likes || []).length > 0 && ` ${tr('inzicht.schaalHartjes', { count: app.likes.length })}`}
+            </p>
+          )}
         </div>
       </div>
 
@@ -279,6 +306,12 @@ export default function Inzicht({ app }) {
                     <li>{tr('inzicht.meetMediaan', { pos: n(d.mediaanPositie), poel: n(d.poel) })}</li>
                     <li>{tr('inzicht.meetBronnen', { recs: n(d.metAanbevelingen), sims: n(d.metVergelijkbaar), oeuvres: n(d.regisseursMetOeuvre), regisseurs: n(d.regisseurs) })}</li>
                     <li>{tr('inzicht.meetBekendheid', { top: n(d.stemmenTop), fav: n(d.stemmenFavorieten) })}</li>
+                    {meting.perBekendheid && (
+                      <li>{tr('inzicht.meetPerBekendheid', {
+                        bekend: meting.perBekendheid.bekend.gevonden, nBekend: meting.perBekendheid.bekend.n,
+                        minder: meting.perBekendheid.minder.gevonden, nMinder: meting.perBekendheid.minder.n, grens: n(meting.perBekendheid.grens),
+                      })}</li>
+                    )}
                   </ul>
                 </div>
               );
@@ -289,8 +322,37 @@ export default function Inzicht({ app }) {
         )}
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
           <button className="btn" onClick={meet} data-uitleg="jaarboek-meet-knop">{meting ? tr('inzicht.meetOpnieuw') : tr('inzicht.meetKnop')}</button>
+          <button className="btn" onClick={meetElkOnderdeel} disabled={!!onderdelen?.bezig}>{tr('inzicht.ondKnop')}</button>
           <span style={{ fontSize: 12, color: 'var(--fog-dim)' }}>{actiefModel ? tr('inzicht.meetMetModel') : tr('inzicht.meetCache')}</span>
         </div>
+        {onderdelen?.bezig && (
+          <div style={{ marginTop: 12 }} role="status">
+            <div className="progressbar"><div style={{ width: `${Math.round((100 * onderdelen.bezig.n) / onderdelen.bezig.totaal)}%` }} /></div>
+            <p style={{ fontSize: 12.5, color: 'var(--fog-dim)', marginTop: 6 }}>
+              {onderdelen.bezig.wat ? tr('inzicht.ondBezig', { wat: tr(`inzicht.ond_${onderdelen.bezig.wat}`) }) : tr('inzicht.ondBasis')}
+            </p>
+          </div>
+        )}
+        {onderdelen && !onderdelen.bezig && !onderdelen.genoeg && (
+          <p style={{ fontSize: 13.5, color: 'var(--fog)', marginTop: 10 }}>{tr('inzicht.meetTeWeinig', { count: onderdelen.favorieten })}</p>
+        )}
+        {onderdelen?.genoeg && (
+          <div className="meet-diagnose">
+            <p className="label" style={{ marginBottom: 6 }}>{tr('inzicht.ondTitel')}</p>
+            <p style={{ fontSize: 12.5, color: 'var(--fog-dim)', marginBottom: 6 }}>{tr('inzicht.ondUitleg', { top: onderdelen.basis.topN })}</p>
+            <ul>
+              {onderdelen.onderdelen.map((o) => (
+                <li key={o.onderdeel}>
+                  {tr('inzicht.ondRegel', {
+                    wat: tr(`inzicht.ond_${o.onderdeel}`),
+                    effect: o.verschil > 0 ? tr('inzicht.ondHelpt', { count: o.verschil })
+                      : o.verschil < 0 ? tr('inzicht.ondKost', { count: -o.verschil }) : tr('inzicht.ondGelijk'),
+                  })}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         </div>
 
         {/* Fase 8: het geleerde model */}

@@ -66,7 +66,8 @@ export function useLetterboxdLive({ settings, bieb, kaartjes }) {
       try {
         const data = {
           watchlist, meta: metaRef.current, ratedFilms: mergedRatedFilms, ratings: mergedRatings, seenSet,
-          oeuvres: leesOpslag('oeuvres', {}), details: leesOpslag('kandDetails', {}), regio: getRegion(),
+          oeuvres: leesOpslag('oeuvres', {}), makerOeuvres: leesOpslag('makerOeuvres', {}), details: leesOpslag('kandDetails', {}), regio: getRegion(),
+          likes: bieb.likes || [], diary: diary || [],
           shortlist, skipped,
         };
         const v = await verzamelVoorbeelden(data);

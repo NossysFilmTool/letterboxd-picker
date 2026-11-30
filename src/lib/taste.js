@@ -1,6 +1,7 @@
 // De matchmotor: jouw smaakprofiel uit ratings + watchlist, en een
 // uitlegbaar match-percentage voor elke kandidaat-film.
 import { GENRES } from './tmdb.js';
+import { doelVerdeling } from './bekendheid.js';
 
 const decadeOf = (year) => (year ? Math.floor(year / 10) * 10 : null);
 
@@ -65,8 +66,10 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
     const d = decadeOf(f.year); if (d) add(dRaw, d, 0.35);
   });
   ratedFilms.forEach((f) => {
-    const w = f.rating - 3; // 5★ = +2, 3★ = 0, 1★ = -2
-    signaal += Math.abs(w);
+    // 5★ = +2, 3★ = 0, 1★ = -2; `gewicht`: recent telt zwaarder (lib/oordeel.js)
+    const w = (f.rating - 3) * (f.gewicht ?? 1);
+    // hoeveel je zelf uitsprak (je eigen sterren, niet de omgerekende)
+    signaal += Math.abs((f.ster ?? f.rating) - 3);
     meta[f.key]?.genres?.forEach((g) => add(gRaw, g, w));
     // alleen films die je positief waardeerde vormen je thema's (w > 0)
     if (w > 0) addKw(meta[f.key]?.keywords, w, f.key);
@@ -126,6 +129,8 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
     topThemes,
     nietEngels: metas.length >= 10 ? nonEn / metas.length : 0.2,
     medianVotes: votesSorted[Math.floor(votesSorted.length / 2)] || 20000,
+    // De mix van bekend en onbekend onder je 4★+-films (lib/bekendheid.js)
+    bekendheid: doelVerdeling(hoogMetas.map((m) => m.votes)),
     sterk: signaal >= 20, // genoeg ratings om het profiel serieus te nemen
   };
 }

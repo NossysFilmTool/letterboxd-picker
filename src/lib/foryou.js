@@ -5,6 +5,7 @@
 //   Nu op je diensten   wat op jouw streamingdiensten staat en bij je past
 //   Omdat je X ...      twee van je favorieten, wisselend per dag
 //   Meer van Y          één regisseur achter je favorieten, wisselend per dag
+//   Geschoten door W    één andere maker (schrijver, camera, muziek, acteur)
 //   Verborgen parels    goed beoordeeld, weinig stemmen
 //   Deelt Z ...         je terugkerende thema's
 //   Buiten je bubbel    sterk, maar buiten je vaste genres
@@ -13,6 +14,7 @@
 // live álle films met die reden kan tonen, ook die in een andere rij staan.
 import { GENRES } from './tmdb.js';
 import { sorteerOpSterkte } from './rows.js';
+import { kalibreer } from './bekendheid.js';
 
 const GENRE_EN = Object.fromEntries(GENRES.map((g) => [g.id, g.en]));
 export const RAAM = 12;
@@ -119,8 +121,10 @@ export const isKlassieker = (f) => !f.onbetrouwbaar && !(f.opgeblazen && (f.vote
 //   list:       gescoorde kandidaten [{ id, vote, votes, match, waarde, bronnen, seeds, viaTheme, genre_ids }]
 //   seedFilms:  je 4,5★+-favorieten [{ key, name }], sterkste eerst
 //   regisseurs: namen, sterkste eerst
-//   taste:      smaakprofiel (voor "Buiten je bubbel")
-export function bouwRecept(list, { seedFilms = [], regisseurs = [], taste = {}, mijnDiensten = [], ronde = 0, dag = dagNummer(), max = 9 } = {}) {
+//   taste:      smaakprofiel (voor "Buiten je bubbel", en de bekendheid van je favorieten)
+//   makers:     [{ id, naam, rol }] uit rangschikMakers, sterkste eerst
+//   kalibratie: de top krijgt de mix van bekend en onbekend van je favorieten
+export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [], taste = {}, mijnDiensten = [], ronde = 0, dag = dagNummer(), max = 9, kalibratie = true } = {}) {
   // Films die alleen via een eigen rij of als klassieker binnenkwamen, horen
   // in die rij en niet in de automatische rijen (anders vult "Koreaanse
   // thrillers" of de canon je Top)
@@ -142,7 +146,7 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], taste = {}, 
   // het aantal routes favorieten juist slecht; die voorrang is eruit.)
   let top = null;
   const topGrootte = Math.min(RAAM, Math.floor(pool.length / 3));
-  const topKandidaten = sorteerOpSterkte(pool.filter((f) => gedempt(f) >= 6.8));
+  const topKandidaten = kalibreer(sorteerOpSterkte(pool.filter((f) => gedempt(f) >= 6.8)), kalibratie ? taste.bekendheid : null, { n: topGrootte * 2 });
   // Spreiding: hooguit 3 films per regisseur of per favoriet, anders is de
   // Top bij een geliefde regisseur alleen nog zijn oeuvre
   const perBron = {};
@@ -174,6 +178,11 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], taste = {}, 
   const vanRegisseur = (naam) => (f) => !!f.bronnen?.includes(`oeuvre:${naam}`);
   const [dir] = draai(regisseurs.filter((n) => genoeg(vanRegisseur(n))), stap, 1);
   const oeuvre = dir ? maak(`oeuvre:${dir}`, 'oeuvre', vanRegisseur(dir), { naam: dir }) : null;
+
+  // 3a. Eén andere maker, wisselend: wie schreef, filmde, de muziek maakte of speelde
+  const vanMaker = (id) => (f) => !!f.bronnen?.includes(`maker:${id}`);
+  const [mk] = draai(makers.filter((m) => genoeg(vanMaker(m.id))), stap, 1);
+  const maker = mk ? maak(`maker:${mk.id}`, 'maker', vanMaker(mk.id), { naam: mk.naam, rol: mk.rol, persoon: mk.id }) : null;
 
   // 3b. Klassiekers die je mist: de canon-bron, of een veelgeprezen film die
   // via je favorieten binnenkwam. Hier mogen de canon-films wel in.
@@ -231,8 +240,8 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], taste = {}, 
 
   // De klassiekers en de prijslijst horen naast je persoonlijke rijen, niet in
   // plaats ervan: zonder één persoonlijke rij toont Voor jou de lijst
-  if (![top, dienst, seed1, oeuvre, parels, seed2, thema, bubbel].some(Boolean)) return [];
-  let rijen = [top, dienst, seed1, canon, oeuvre, prijs, parels, seed2, thema, bubbel].filter(Boolean);
+  if (![top, dienst, seed1, oeuvre, maker, parels, seed2, thema, bubbel].some(Boolean)) return [];
+  let rijen = [top, dienst, seed1, canon, oeuvre, prijs, parels, maker, seed2, thema, bubbel].filter(Boolean);
   // Weinig rijen: vul aan met de rest. Zonder één echte rij geven we niets
   // terug; dan toont Voor jou de lijst met uitgebreide kaarten.
   if (rijen.length > 0 && rijen.length < 3) {

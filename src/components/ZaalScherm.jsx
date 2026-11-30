@@ -14,6 +14,7 @@ import { vraagUitPot, zaalOordeel, zaalSturing, MAX_VRAAG } from '../lib/zaalgas
 import { genreKop, genreZin, uitslagZin, lijstje, ZaalFilmInhoud, QrCode, StemKnoppen } from './ZaalDelen.jsx';
 import { Chip } from './AvondFilters.jsx';
 import ZaalTrailers from './ZaalTrailers.jsx';
+import FilmBlad from './FilmBlad.jsx';
 
 // Het scherm van de zaalstemming (Filmavond): dit toestel heeft de watchlist,
 // staat waar iedereen het ziet, zet de rondes en telt de stemmen. De
@@ -51,6 +52,7 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
   const [bezig, setBezig] = useState(false);
   const [zoekt, setZoekt] = useState(false);
   const [noot, setNoot] = useState(''); // over de aanraders
+  const [info, setInfo] = useState(null); // de film op het filmblad
   const [hostNaam, setHostNaam] = useLS('samenNaam', '');
   const [spelBewaard, setSpelBewaard] = useLS('zaalOpties', null);
   const spel = spelVan(spelBewaard);
@@ -610,7 +612,14 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
         const uit = lot && !lot.kandidaten.includes(f.key);
         return (
           <li key={f.key} style={{ '--i': start + i }}>
-            <div className={`zs-film${licht ? ' licht' : ''}${uit ? ' uit' : ''}`}><ZaalFilmInhoud film={f} badge={badge(f)} /></div>
+            {lot
+              ? <div className={`zs-film${licht ? ' licht' : ''}${uit ? ' uit' : ''}`}><ZaalFilmInhoud film={f} badge={badge(f)} /></div>
+              : (
+                // Aantikken: het filmblad (verhaal, regie, trailer); stemmen blijft met 1e en 2e
+                <button type="button" className="zs-film" onClick={() => setInfo(f)} aria-label={tr('filmblad.open', { name: f.name })}>
+                  <ZaalFilmInhoud film={f} badge={badge(f)} meer />
+                </button>
+              )}
             {filmRonde && hierInDeZaal && !lot && <StemKnoppen id={f.key} naam={f.name} stem={hierGekozen} onStem={stemHier} />}
           </li>
         );
@@ -656,6 +665,7 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
         <ZaalTrailers films={films} onNu={zetNu} onSluit={() => { setTrailersOpen(false); zetNu(null); }}
           onKlaar={() => { setTrailersOpen(false); startStemmen(); }} />
       )}
+      {info && <FilmBlad film={info} onSluit={() => setInfo(null)} />}
       {voet}
     </section>
   );

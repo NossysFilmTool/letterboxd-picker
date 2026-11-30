@@ -117,6 +117,8 @@ async function fetchDetail(id, key) {
     directorId,
     // De eerste drie namen van de rolverdeling, voor de aftiteling op het kaartje
     cast: (d.credits?.cast || []).slice(0, 3).map((c) => c.name),
+    // Wie het schreef, filmde, de muziek maakte en de hoofdrollen speelde (Voor jou)
+    makers: makersUit(d.credits, directorId),
     // Betrouwbaarheid van het cijfer: in hoeveel lijsten van TMDB-gebruikers
     // de film staat, en of hij ooit in de bioscoop of op een festival draaide
     lijsten: d.lists?.total_results ?? null,
@@ -140,6 +142,42 @@ async function fetchDetail(id, key) {
       genre_ids: (r.genre_ids || []).slice(0, 4),
     })),
   };
+}
+
+// De makers naast de regisseur, voor Voor jou ("Geschoten door ..."). Per
+// persoon één rol, in deze volgorde; de regisseur zelf niet.
+const BANEN = { schrijver: ['Screenplay', 'Writer'], camera: ['Director of Photography'], muziek: ['Original Music Composer'] };
+export function makersUit(credits, directorId = null) {
+  const uit = [];
+  const gezien = new Set(directorId ? [directorId] : []);
+  const zet = (p, rol) => { if (p?.id && !gezien.has(p.id)) { gezien.add(p.id); uit.push({ id: p.id, naam: p.name, rol }); } };
+  Object.entries(BANEN).forEach(([rol, banen]) => {
+    (credits?.crew || []).filter((c) => banen.includes(c.job)).slice(0, 2).forEach((c) => zet(c, rol));
+  });
+  (credits?.cast || []).filter((c) => (c.order ?? 99) <= 1).forEach((c) => zet(c, 'spel'));
+  return uit;
+}
+
+// Alleen de makers van een film (voor films waarvan de filmdata al binnen was)
+export async function fetchMakers(id, key) {
+  const d = await get(`/movie/${id}/credits`, key);
+  const regie = (d.crew || []).find((c) => c.job === 'Director');
+  return makersUit(d, regie?.id || null);
+}
+
+// De films van een maker in één rol: als schrijver, achter de camera, voor de
+// muziek of in een van de hoofdrollen. De bekendste veertig.
+export async function makerFilms(key, personId, rol) {
+  const d = await get(`/person/${personId}/movie_credits`, key);
+  const lijst = rol === 'spel'
+    ? (d.cast || []).filter((c) => (c.order ?? 99) <= 2)
+    : (d.crew || []).filter((c) => BANEN[rol]?.includes(c.job));
+  const gezien = new Set();
+  return lijst
+    .filter((r) => r.release_date && !gezien.has(r.id) && gezien.add(r.id))
+    .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
+    .slice(0, 40)
+    .map((r) => ({ ...lightMovie(r), rol }));
 }
 
 // Andere beelden uit de film, zonder tekst erop, voor de shots in een

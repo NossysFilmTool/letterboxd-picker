@@ -41,7 +41,7 @@ export default function Verken({ app }) {
   const mode = gekozenMode || (Object.keys(meta).length ? 'voorJou' : 'zoeken');
   const {
     net, opnieuw,
-    taste, recs, seededOnRatings, seedFilms, regisseurs, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden,
+    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden,
     mijnDiensten, setMijnDiensten, dienstenKeuze,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   } = useForYou(app, mode === 'voorJou');
@@ -128,14 +128,16 @@ export default function Verken({ app }) {
   // Wat je als eigen rij vastzette, krijgt geen automatische dubbelganger
   const vastFilms = useMemo(() => new Set(eigenRijen.filter((r) => r.basis === 'film').map((r) => r.film?.id)), [eigenRijen]);
   const vastMakers = useMemo(() => new Set(eigenRijen.filter((r) => r.basis === 'maker' && r.maker?.rol !== 'cast').map((r) => r.maker?.naam)), [eigenRijen]);
+  const vastPersonen = useMemo(() => new Set(eigenRijen.filter((r) => r.basis === 'maker').map((r) => r.maker?.id)), [eigenRijen]);
   const rijen = useMemo(
     () => bouwRecept(voorRijen, {
       seedFilms: seedFilms.filter((s) => !vastFilms.has(meta[s.key]?.id)),
       regisseurs: regisseurs.map((r) => r.naam).filter((n) => !vastMakers.has(n)),
+      makers: makers.filter((m) => !vastPersonen.has(m.id)),
       taste, mijnDiensten, ronde,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [voorRijen, seedFilms, regisseurs, taste, mijnDiensten, ronde, vastFilms, vastMakers],
+    [voorRijen, seedFilms, regisseurs, makers, taste, mijnDiensten, ronde, vastFilms, vastMakers, vastPersonen],
   );
   // Je eigen rijen staan direct onder Top voor jou, in jouw volgorde
   const eigen = useMemo(() => bouwEigenRijen(voorRijen, eigenRijen, { mijnDiensten }), [voorRijen, eigenRijen, mijnDiensten]);
@@ -334,6 +336,7 @@ export default function Verken({ app }) {
       case 'top': return tr('verken.rowTop');
       case 'seed': return tr('verken.rowSeed', { name: rij.naam });
       case 'oeuvre': return tr('verken.rowOeuvre', { name: rij.naam });
+      case 'maker': return tr(`verken.rowMaker${rij.rol.charAt(0).toUpperCase()}${rij.rol.slice(1)}`, { name: rij.naam });
       case 'parels': return tr('verken.rowGems');
       case 'canon': return tr('verken.rowCanon');
       case 'lijst': return tr('verken.rowLijst', { lijst: tr(`verken.lijst${rij.lijst.charAt(0).toUpperCase()}${rij.lijst.slice(1)}`) });
@@ -376,12 +379,14 @@ export default function Verken({ app }) {
       const reg = regisseurs.find((r) => r.naam === rij.naam);
       if (!reg?.id) return;
       opslaanEigen({ id, naam: rijTitel(rij), basis: 'maker', maker: { id: reg.id, naam: reg.naam, rol: 'regie' } });
+    } else if (rij.type === 'maker') {
+      opslaanEigen({ id, naam: rijTitel(rij), basis: 'maker', maker: { id: rij.persoon, naam: rij.naam, rol: rij.rol === 'spel' ? 'cast' : rij.rol } });
     }
   };
   const kopActie = (rij) => {
     if (rij.type === 'dienst') return kiesDiensten ? null : { label: tr('verken.servicesEdit'), onClick: () => setKiesDiensten(true) };
     if (rij.type === 'eigen') return { label: tr('verken.eigenBewerk'), onClick: () => { setMaker(rij.id); topRef.current?.scrollIntoView?.({ block: 'start' }); } };
-    if (rij.type === 'seed' || (rij.type === 'oeuvre' && regisseurs.find((r) => r.naam === rij.naam)?.id)) {
+    if (rij.type === 'seed' || rij.type === 'maker' || (rij.type === 'oeuvre' && regisseurs.find((r) => r.naam === rij.naam)?.id)) {
       return { label: tr('verken.eigenVastzetten'), onClick: () => vastzetten(rij) };
     }
     return null;
@@ -493,7 +498,7 @@ export default function Verken({ app }) {
       {lijst.length > shown && (
         <button className="btn" style={{ justifyContent: 'center' }} onClick={() => setShown(shown + 12)}>{tr('verken.showMore', { count: lijst.length - shown })}</button>
       )}
-      {tmdbKey && alles && alles.type !== 'oeuvre' && (
+      {tmdbKey && alles && alles.type !== 'oeuvre' && alles.type !== 'maker' && (
         <button className="btn" style={{ justifyContent: 'center' }} onClick={meerOphalen} disabled={meerBezig}>
           <RefreshCw size={14} className={meerBezig ? 'spin' : ''} /> {meerBezig ? tr('verken.tappingTmdb') : tr('verken.fetchMore')}
         </button>

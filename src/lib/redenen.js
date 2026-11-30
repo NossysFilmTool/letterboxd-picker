@@ -12,10 +12,14 @@ export function hoofdreden(r, tr, seededOnRatings = true) {
     if (r.bronnen.includes('aanbevolen') && seededOnRatings) return tr('verken.redenHoog', { names });
     return tr('verken.redenLijst', { names, count: r.seeds.length });
   }
+  // Via een andere maker van je favorieten: schrijver, camera, muziek, acteur
+  if (r.maker) return tr(`verken.fromMaker${hoofdletter(r.maker.rol)}`, { name: r.maker.naam });
   const themas = themaNamen(r.viaTheme, 3);
   if (themas.length) return tr('verken.foundOnThemes', { themes: themas.join(', ') });
   return tr('verken.viaProfile');
 }
+
+const hoofdletter = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 
 // Hoe vaak dezelfde favoriet in één rij als reden mag terugkomen, voordat
 // een andere reden (een andere favoriet, een thema) voorgaat
@@ -42,5 +46,7 @@ export function kortReden(r, rij, tr, gebruikt = null) {
     return tr('verken.kortLijktOp', { name: seed });
   }
   if (thema) return tr('verken.kortOver', { thema });
+  // Een andere maker, als de rij die zelf niet al noemt
+  if (r.maker && !(rij?.type === 'maker' && rij.naam === r.maker.naam)) return tr(`verken.kortMaker${hoofdletter(r.maker.rol)}`, { name: r.maker.naam });
   return null;
 }

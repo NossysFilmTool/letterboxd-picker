@@ -26,7 +26,8 @@ function rowsToRatings(rows) {
     if (isNaN(rating)) return;
     const key = filmKey(r.Name, parseInt(r.Year) || '');
     map[key] = rating;
-    films.push({ key, name: r.Name.trim(), year: parseInt(r.Year) || null, uri: r['Letterboxd URI'] || '', rating });
+    // Date: wanneer je hem beoordeelde (recente smaak weegt zwaarder, lib/oordeel.js)
+    films.push({ key, name: r.Name.trim(), year: parseInt(r.Year) || null, uri: r['Letterboxd URI'] || '', rating, ...(IS_DATUM.test(r.Date || '') ? { datum: r.Date } : {}) });
   });
   return { map, films };
 }
@@ -68,9 +69,18 @@ function parseListCsv(text, fallbackNaam) {
 // De bestanden uit een Letterboxd-export die de tool leest. Letterboxd stopt
 // er ook mappen bij met bestanden van dezelfde naam: deleted/diary.csv (je
 // gewiste logs), orphaned/diary.csv, likes/films.csv (je gelikete films).
-// Die horen er niet bij; alleen de bestanden bovenin de export tellen.
+// Alleen de bestanden bovenin de export tellen, plus in de ZIP je hartjes
+// (likes/films.csv): daar is aan de map te zien wat het is. Los gekozen lijkt
+// films.csv op een watchlist, dus dan slaan we hem over.
 const SOORTEN = { 'watchlist.csv': 'watchlist', 'watched.csv': 'watched', 'ratings.csv': 'ratings', 'diary.csv': 'diary' };
-const LEES = { watchlist: rowsToFilms, watched: rowsToFilms, ratings: rowsToRatings, diary: rowsToDiary };
+const LEES = {
+  watchlist: rowsToFilms, watched: rowsToFilms, ratings: rowsToRatings, diary: rowsToDiary,
+  // je hartjes, met de dag waarop je hem een hartje gaf
+  likes: (rijen) => rijen.filter((r) => r.Name).map((r) => ({
+    key: filmKey(r.Name, parseInt(r.Year) || ''), name: r.Name.trim(), year: parseInt(r.Year) || null,
+    ...(IS_DATUM.test(r.Date || '') ? { datum: r.Date } : {}),
+  })),
+};
 // "watchlist (1).csv" of "ratings(2).csv": een tweede download van hetzelfde bestand
 const kaleNaam = (naam) => naam.toLowerCase().split('/').pop().replace(/\s*\(\d+\)(?=\.csv$)/, '');
 const mapVan = (pad) => pad.slice(0, pad.lastIndexOf('/') + 1);
@@ -130,6 +140,7 @@ export async function parseLetterboxdFiles(fileList) {
         const map = mapVan(e.name);
         const naam = kaleNaam(e.name);
         if (map === top && SOORTEN[naam]) result[SOORTEN[naam]] = leesSoort(SOORTEN[naam], await e.async('text'), datums);
+        else if (map === `${top}likes/` && naam === 'films.csv') result.likes = leesSoort('likes', await e.async('text'), []);
         else if (map === `${top}lists/` && naam.endsWith('.csv')) {
           const lijst = parseListCsv(await e.async('text'), naam.replace('.csv', '').replace(/-/g, ' '));
           if (lijst) (result.lists = result.lists || []).push(lijst);
@@ -243,6 +254,7 @@ export function pasExportToe(huidig, res) {
     uit.ownRatings = Object.fromEntries(Object.entries(huidig.ownRatings || {}).filter(([k]) => !(k in map)));
   }
   if (res.lists?.length) uit.lbLists = res.lists;
+  if (res.likes) uit.likes = res.likes;
   if (res.watchlist?.length) uit.lbExport = { naam: res.export?.naam || null, datum: res.export?.datum || null, films: res.watchlist.length };
   return uit;
 }
