@@ -6,6 +6,7 @@ import { render, fireEvent, screen, cleanup, act, waitFor } from '@testing-libra
 import App from '../src/App.jsx';
 import { useLS } from '../src/lib/storage.js';
 import { useSync } from '../src/lib/useSync.js';
+import { useSlimPoll } from '../src/lib/usePoll.js';
 
 // Echte wachttijd zonder timers (die zijn in sommige tests nep): het werk van
 // crypto.subtle loopt buiten de timers om
@@ -100,6 +101,55 @@ describe('zuinig met de servers', () => {
     } finally {
       delete document.visibilityState;
     }
+  });
+
+  it('slimmer peilen: trager zolang er niets verandert, snel na een verandering', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let keer = 0;
+    let nieuw = false;
+    const fn = async () => { keer++; return nieuw; };
+    function Proef({ sleutel }) {
+      useSlimPoll(fn, { snel: 1000, traag: 4000, sleutel });
+      return null;
+    }
+    const verder = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const { rerender } = render(<Proef sleutel="a" />);
+    await verder(0);
+    expect(keer).toBe(1); // meteen
+    // niets nieuws: 1,5 s, dan 2,25 s, dan 3,4 s, en daarna steeds 4 s
+    await verder(1499); expect(keer).toBe(1);
+    await verder(1); expect(keer).toBe(2);
+    await verder(2250); expect(keer).toBe(3);
+    await verder(3375); expect(keer).toBe(4);
+    await verder(3999); expect(keer).toBe(4);
+    await verder(1); expect(keer).toBe(5);
+    await verder(4000); expect(keer).toBe(6);
+    // er verandert iets: weer elke seconde
+    nieuw = true;
+    await verder(4000); expect(keer).toBe(7);
+    await verder(1000); expect(keer).toBe(8);
+    await verder(1000); expect(keer).toBe(9);
+    // een verborgen tabblad peilt niet; terug: meteen
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    try {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await verder(20000);
+      expect(keer).toBe(9);
+    } finally {
+      delete document.hidden;
+    }
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await verder(0);
+    expect(keer).toBe(10);
+    // een nieuwe ronde (de sleutel): meteen, en weer snel
+    nieuw = false;
+    await verder(1000); expect(keer).toBe(11);
+    await verder(1500); expect(keer).toBe(12);
+    rerender(<Proef sleutel="b" />);
+    await verder(0);
+    expect(keer).toBe(13);
+    await verder(1000); expect(keer).toBe(13);
+    await verder(500); expect(keer).toBe(14);
   });
 
   it('de filmpagina hergebruikt de scores die Voor jou al bewaarde: geen OMDb', async () => {

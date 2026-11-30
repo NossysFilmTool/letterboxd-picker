@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '../lib/i18n.js';
 import { fetchDetailById, effectiveTmdbKey } from '../lib/tmdb.js';
 import { leesOpslag, schrijfOpslag } from '../lib/storage.js';
-import { usePoll } from '../lib/usePoll.js';
+import { useSlimPoll } from '../lib/usePoll.js';
 import { useFilmkleur } from '../lib/filmkleur.js';
 import { AVOND_GAT } from '../lib/kaartjesdoos.js';
 import { renderShareCard, shareOrDownload } from '../lib/extra.js';
@@ -45,14 +45,32 @@ export default function ZaalTelefoon({ code, onWeg, onCode, onKaartje, pollMs = 
   const [voorStem, setVoorStem] = useState(null);
   const voorVerstuurd = useRef(null);
 
+  // Geeft terug of er iets veranderde (zie useSlimPoll)
+  const vorige = useRef('');
   const laad = async () => {
-    try { setZaal(await haalZaal(code)); setOngeldig(false); } catch (e) { if (e.message === 'NOT_FOUND') setOngeldig(true); }
+    try {
+      const z = await haalZaal(code);
+      const tekst = JSON.stringify(z);
+      const veranderd = tekst !== vorige.current;
+      vorige.current = tekst;
+      setZaal(z);
+      setOngeldig(false);
+      return veranderd;
+    } catch (e) {
+      if (e.message === 'NOT_FOUND') setOngeldig(true);
+      return false;
+    }
   };
   useEffect(() => { laad(); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps -- alleen opnieuw bij een andere code
   // Zuinig met de KV-limieten: tijdens het stemmen om de drie seconden (dan
-  // wil je zien dat de ronde sluit), in de lobby en bij de trailers om de vier
+  // wil je zien dat de ronde sluit), in de lobby en bij de trailers om de
+  // vier. Verandert er een tijd niets, dan steeds trager, tot acht seconden.
   const stemtNu = zaal?.fase === 'genre' || zaal?.fase === 'film';
-  usePoll(laad, stemtNu ? Math.round(pollMs * 1.5) : pollMs * 2, !!zaal && !ongeldig && zaal.fase !== 'uitslag' && zaal.fase !== 'gesloten');
+  useSlimPoll(laad, {
+    snel: stemtNu ? Math.round(pollMs * 1.5) : pollMs * 2,
+    traag: pollMs * 4,
+    actief: !!zaal && !ongeldig && zaal.fase !== 'uitslag' && zaal.fase !== 'gesloten',
+  });
 
   // Botsten twee aanmeldingen, dan ontbreekt je naam: meld je dan stil opnieuw
   useEffect(() => {

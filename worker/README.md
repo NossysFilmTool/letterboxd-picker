@@ -84,14 +84,16 @@ The free tier allows 100,000 requests and 1,000 KV writes a day. Loading
 film data for 1,000 films takes about 2,000 requests. Sync only writes when
 something changed: at most once every five minutes per device while you use
 it, and once when you leave the tab. A house vote with six
-phones takes about 40 writes and, over a quarter of an hour, roughly 2,500
+phones takes about 40 writes and, over a quarter of an hour, roughly 1,500
 reads: the screen checks every four seconds while people join and every
 three while they vote (each check reads the house and every player), a
 phone every three seconds while voting and every four in the lobby and
-during the trailers. Guests who let their Letterboxd count add a few writes
-each, and so does a nomination. Following the trailers costs one write per
-trailer.
+during the trailers. When nothing changes for a while, the screen and the
+phones slow down step by step to once every eight seconds; a change, a new
+round or coming back to the tab makes them fast again. Guests who let their
+Letterboxd count add a few writes each, and so does a nomination. Following
+the trailers costs one write per trailer.
 
 Hosting the tool for many people, the reads are the first limit: roughly
-20 house-vote evenings of half an hour a day fit in the free tier. The Workers paid plan
+30 house-vote evenings of half an hour a day fit in the free tier. The Workers paid plan
 (10 million reads a month) lifts that.

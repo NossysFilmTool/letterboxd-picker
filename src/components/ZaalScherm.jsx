@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../lib/i18n.js';
 import { IMG, getRegion, fetchDetailById } from '../lib/tmdb.js';
 import { useLS, leesOpslag, filmKey } from '../lib/storage.js';
-import { usePoll } from '../lib/usePoll.js';
+import { useSlimPoll } from '../lib/usePoll.js';
 import { useFilmkleur } from '../lib/filmkleur.js';
 import {
   haalZaal, zetZaal, standZaal, zetVraag, doeMee, stuurStem, stemRij, nieuwToken, doetMee, keuzesIn,
@@ -98,11 +98,15 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
 
   // Wie er in de zaal zit (lobby), wie de eigen Letterboxd meetelt, wat er
   // voorgedragen is (tot de films op tafel komen), en wat er gestemd is
-  usePoll(async () => {
+  // Geeft terug of er iets veranderde (zie useSlimPoll)
+  const vorigeStand = useRef('');
+  useSlimPoll(async () => {
     try {
+      let teken;
       if (fase === 'lobby' && !spel.gasten && !spel.voordragen) {
         const z = await haalZaal(zaal.code);
         setStaat((s) => (s.fase === 'lobby' ? { ...s, spelers: z.spelers || [] } : s));
+        teken = JSON.stringify(z.spelers || []);
       } else {
         const metVd = spel.voordragen > 0 && (fase === 'lobby' || fase === 'genre');
         const r = await standZaal(zaal.code, zaal.geheim, metVd ? { voordrachten: true } : {});
@@ -113,11 +117,22 @@ export default function ZaalScherm({ app, pool, meta, zaal, filters, diensten = 
           setStemmen(r.stemmen || {});
           setStaat((s) => ({ ...s, spelers: r.zaal?.spelers || s.spelers }));
         }
+        teken = JSON.stringify([r.zaal?.spelers, r.stemmen, r.gasten, r.voordrachten]);
       }
-    } catch { /* de volgende keer */ }
+      const veranderd = teken !== vorigeStand.current;
+      vorigeStand.current = teken;
+      return veranderd;
+    } catch { return false; }
   // Zuinig met de KV-limieten (elke vraag leest de zaal en elke speler): in
-  // de lobby om de vier seconden, tijdens het stemmen om de drie
-  }, fase === 'lobby' ? pollMs * 2 : Math.round(pollMs * 1.5), fase === 'lobby' || stemt);
+  // de lobby om de vier seconden, tijdens het stemmen om de drie. Verandert
+  // er een tijd niets, dan steeds trager, tot acht seconden; een nieuwe fase
+  // of ronde begint weer snel.
+  }, {
+    snel: fase === 'lobby' ? pollMs * 2 : Math.round(pollMs * 1.5),
+    traag: pollMs * 4,
+    actief: fase === 'lobby' || stemt,
+    sleutel: `${fase}:${ronde}`,
+  });
 
   // Mogen gasten hun Letterboxd laten meetellen, en zelf een film
   // voordragen? Dat hoort de zaal meteen, zodat de telefoons het kunnen

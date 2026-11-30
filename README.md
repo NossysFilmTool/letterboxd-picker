@@ -166,6 +166,10 @@ Version 6 gets the tool ready to be hosted for everyone.
   instead of knocking forever. Sync writes at most once every five minutes
   per device while you use it, and once when you leave the tab. A film page
   reuses the scores For you already saved, so it does not ask OMDb again.
+- **A quieter house vote** (6.4.3): the screen and the phones still check
+  every three or four seconds right after something changes, but slow down
+  to once every eight seconds while nothing happens. A new round starts fast
+  again. An evening costs the server about a third fewer requests.
 
 ## New in version 5
 
@@ -325,6 +329,12 @@ in plaats van eindeloos opnieuw te kloppen. Sync schrijft hooguit eens per
 vijf minuten per apparaat terwijl je bezig bent, en een keer als je het
 tabblad verlaat. Een filmpagina hergebruikt de scores die Voor jou al
 bewaarde en vraagt OMDb niet opnieuw.
+
+Nieuw in 6.4.3: een stillere zaal. Het scherm en de telefoons kijken vlak na
+een verandering nog steeds om de drie of vier seconden, maar gaan steeds
+trager kijken zolang er niets gebeurt, tot eens per acht seconden. Een
+nieuwe ronde begint weer snel. Een zaalavond kost de server zo ongeveer een
+derde minder verzoeken.
 
 Nieuw in 6.3: tijdens het samen kiezen, in de zaal, bij Voor ons en Op
 afstand, tik je een film aan (of het i-tje op de poster) en lees je waar hij
