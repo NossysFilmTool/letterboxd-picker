@@ -41,7 +41,7 @@ export default function Verken({ app }) {
   const mode = gekozenMode || (Object.keys(meta).length ? 'voorJou' : 'zoeken');
   const {
     net, opnieuw,
-    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden,
+    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail,
     mijnDiensten, setMijnDiensten, dienstenKeuze,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   } = useForYou(app, mode === 'voorJou');
@@ -178,6 +178,9 @@ export default function Verken({ app }) {
     sorteerOpSterkte(recs.filter(degelijk)).slice(0, filterActief ? 150 : 60).forEach((f) => ids.add(f.id));
     // thema-vondsten: pas met trefwoorden blijkt of ze echt je thema's delen
     recs.filter((f) => f.bronnen.includes('thema')).slice(0, 40).forEach((f) => ids.add(f.id));
+    // een hoog cijfer van weinig stemmen dat nog niet meetelt (lib/opgeblazen.js):
+    // met OMDb kan IMDb het alsnog bevestigen, dus die details ook
+    if (app.omdbKeys?.length) sorteerOpSterkte(recs.filter((f) => f.weinig && degelijk(f))).slice(0, 20).forEach((f) => ids.add(f.id));
     rijen.forEach((rij) => rij.films.slice(0, RAAM).forEach((f) => ids.add(f.id)));
     // eigen rijen: ook films die (nog) niet door hun filters komen, want een
     // filter op looptijd of dienst kan pas oordelen met details
@@ -185,7 +188,7 @@ export default function Verken({ app }) {
     lijst.slice(0, shown).forEach((f) => ids.add(f.id));
     snelLijst.slice(0, 8).forEach((f) => ids.add(f.id));
     return [...ids];
-  }, [mode, recs, rijen, eigenRijen, lijst, shown, filterActief, snelLijst]);
+  }, [mode, recs, rijen, eigenRijen, lijst, shown, filterActief, snelLijst, app.omdbKeys]);
   const nodigSig = nodigIds.join(',');
   useEffect(() => {
     if (nodigIds.length) vraagDetails(nodigIds);
@@ -221,18 +224,24 @@ export default function Verken({ app }) {
   const alsVondst = (r, sterk = false) => app.vondst({ key: filmKey(r.title, r.year), id: r.id, name: r.title, year: r.year, poster: r.poster }, { bron: bronVondst, sterk });
   const openDetail = async (r) => {
     alsVondst(r);
-    setOpenFilm({ light: r, detail: detailCache.current.get(r.id) || null });
-    if (detailCache.current.has(r.id) || !app.tmdbKey) return;
+    const bekend = detailCache.current.get(r.id) || null;
+    const sleutels = app.omdbKeys || [];
+    setOpenFilm({ light: r, detail: bekend });
+    // Al compleet; of al opgehaald zonder scores (Vanavond haalt alleen de
+    // details): dan alleen de scores er nog bij
+    if ((bekend && (bekend.ext || !sleutels.length)) || !app.tmdbKey) return;
     try {
-      const d = await fetchDetailById(r.id, app.tmdbKey);
+      const d = bekend || await fetchDetailById(r.id, app.tmdbKey);
       let ext;
       // Probeer alle sleutels tot er één scores geeft (daglimiet/rotatie)
-      for (const k of (app.omdbKeys || [])) {
+      for (const k of sleutels) {
         try { ext = await fetchExtRatings(d, { name: d.title, year: d.year }, k); if (ext) break; }
         catch { /* volgende sleutel */ }
       }
       const full = ext ? { ...d, ext } : d;
       detailCache.current.set(r.id, full);
+      // en Voor jou rekent meteen met wat deze pagina ophaalde (ook IMDb)
+      bewaarDetail(r.id, d, ext);
       setOpenFilm((o) => (o && o.light.id === r.id ? { ...o, detail: full } : o));
     } catch { /* kaart blijft op lichte data */ }
   };

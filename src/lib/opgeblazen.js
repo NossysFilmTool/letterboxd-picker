@@ -37,6 +37,10 @@ import { mcOpTien } from './metacritic.js';
 // daar anderhalve punt of meer boven bij minder dan 1000 stemmen, dan telt
 // IMDb (oneens). Bij grote aantallen niet: dan is TMDB zelf betrouwbaar, en
 // is een laag IMDb-cijfer eerder een actie tegen de film (review bombing).
+//
+// En een hoog cijfer van weinig stemmen moet zich bewijzen (november 2026,
+// na Succubus in Voor jou: 8,3 bij TMDB van 281 stemmen, 4,7 bij IMDb, en
+// geen van de signalen sloeg aan). Zie BEWIJS hieronder.
 
 export function opgeblazenReden(f) {
   const vote = f?.vote ?? 0;
@@ -53,6 +57,18 @@ export function opgeblazenReden(f) {
 export const PUBLIEK = { cijfer: 7.2, stemmen: 1000, verhouding: 0.66, marge: 0.5 };
 export const WEINIG = { cijfer: 8, stemmen: 100 };
 export const ONEENS = { marge: 1.5, stemmen: 1000 };
+
+// Een 7 of hoger van minder dan 1000 stemmen is een bewering. Voor zo'n film
+// vragen Voor jou en de zaal altijd IMDb (als dat kan), niet pas na een
+// signaal, zodat oneens hem vangt. Zonder IMDb: is hij van de laatste drie
+// jaar (vroeg), dan stemden vooral fans en telt het cijfer nog niet mee.
+// Oudere kleine films zijn meestal door filmliefhebbers beoordeeld: die
+// blijven zoals ze zijn.
+export const BEWIJS = { cijfer: 7, stemmen: ONEENS.stemmen, jaren: 3 };
+export const moetBewijzen = (f) => (f?.vote ?? 0) >= BEWIJS.cijfer && (f?.votes ?? 0) > 0 && f.votes < BEWIJS.stemmen;
+export const vroegCijfer = (f, jaar = new Date().getFullYear()) => moetBewijzen(f) && f.year != null && f.year > jaar - BEWIJS.jaren;
+// Moet de tool IMDb erbij vragen?
+export const vraagImdb = (f) => !!opgeblazenReden(f) || moetBewijzen(f);
 
 // Het cijfer waarmee een verdachte film meetelt als er geen tweede mening
 // is: het neutrale vertrekpunt van de match (zelfde als de prior in taste.js)
@@ -73,10 +89,12 @@ export const NEUTRAAL_CIJFER = 6.2;
 export const IMDB_MARGE = 1;
 //   f: { vote, votes, lijsten, bios, imdb?, mc? } (ook in f.ext.imdb / f.ext.mc)
 //   reeksVerdacht: een ander deel van dezelfde reeks is opgeblazen
+//   vroeg: een vroeg cijfer (BEWIJS) zonder IMDb telt als ongetoetst; de
+//   meetlat kan dat uitzetten
 // Geeft { opgeblazen: reden | null, cijfer: het cijfer om mee te rekenen
 // (null = onbetrouwbaar), bevestigd: IMDb bevestigde een verdacht cijfer,
-// ongetoetst: een vermoeden (weinig) zonder tweede mening }
-export function beoordeelCijfer(f, { reeksVerdacht = false } = {}) {
+// ongetoetst: een vermoeden (weinig, vroeg) zonder tweede mening }
+export function beoordeelCijfer(f, { reeksVerdacht = false, vroeg = true } = {}) {
   const reden = opgeblazenReden(f) || (reeksVerdacht ? 'reeks' : null);
   const imdb = f?.imdb ?? f?.ext?.imdb ?? null;
   if (!reden) {
@@ -84,6 +102,7 @@ export function beoordeelCijfer(f, { reeksVerdacht = false } = {}) {
     if (imdb != null && (f.votes ?? 0) > 0 && f.votes < ONEENS.stemmen && (f.vote ?? 0) - imdb >= ONEENS.marge) {
       return { opgeblazen: 'oneens', cijfer: imdb, bevestigd: false };
     }
+    if (imdb == null && vroeg && vroegCijfer(f)) return { opgeblazen: null, cijfer: f.vote ?? null, bevestigd: false, ongetoetst: true };
     return { opgeblazen: null, cijfer: f?.vote ?? null, bevestigd: false };
   }
   if (reden === 'weinig') {

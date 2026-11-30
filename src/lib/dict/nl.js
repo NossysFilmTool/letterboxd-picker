@@ -493,6 +493,7 @@ export default {
     ond_lift: 'Minder gewicht voor films die overal opduiken',
     ond_kalibratie: 'Bekendheid zoals bij je favorieten',
     ond_makers: 'Schrijvers, camera, muziek en acteurs',
+    ond_bewijs: 'Nieuwe films met weinig stemmen: cijfer pas met IMDb',
     schaalGewoon: 'Je geeft gemiddeld {gem}★, zoals de meeste mensen: Voor jou neemt je sterren zoals ze zijn.',
     schaalRuim: 'Je geeft gemiddeld {gem}★, ruimer dan de meeste mensen. Voor jou houdt daar rekening mee: een film telt als favoriet vanaf {fav}★.',
     schaalStreng: 'Je geeft gemiddeld {gem}★, strenger dan de meeste mensen. Voor jou houdt daar rekening mee: een film telt pas als tegenvaller bij {laag}★ of minder.',

@@ -151,6 +151,16 @@ Version 6 gets the tool ready to be hosted for everyone.
   lesser-known favourites apart.
 - **The screen of the house vote** (6.4): tap a film on the big screen for
   the story, the director and the trailer, as on the phones.
+- **A high score from few votes has to prove itself** (6.4.1): below 1000
+  votes, a TMDB score of 7 or more is an average of whoever happened to
+  vote, often fans. For you and the house vote now ask IMDb for every such
+  film (with an OMDb key), not only for the ones that already looked
+  suspect; when TMDB is one and a half points or more above IMDb, IMDb
+  counts. Without IMDb, such a score from the last three years gives no
+  head start in For you, and the house vote leaves the film out. Older
+  small films keep their score. What a film page fetches from IMDb now
+  counts in For you straight away, and the page of the film in Tonight gets
+  its IMDb score too.
 
 ## New in version 5
 
@@ -292,6 +302,17 @@ deze onderdelen een voor een uit en telt hoeveel verborgen favorieten Voor
 jou dan nog terugvindt; de meting laat bekende en minder bekende favorieten
 apart zien. En op het grote scherm van de zaal tik je nu ook een film aan
 voor het verhaal, de regie en de trailer.
+
+Nieuw in 6.4.1: een hoog cijfer van weinig stemmen moet zich bewijzen.
+Onder de 1000 stemmen is een TMDB-cijfer van 7 of hoger het gemiddelde van
+wie toevallig stemde, vaak fans. Voor jou en de zaal vragen voor elke zo'n
+film IMDb erbij (met een OMDb-sleutel), niet alleen voor films die al
+verdacht leken; ligt TMDB anderhalve punt of meer boven IMDb, dan telt
+IMDb. Zonder IMDb geeft zo'n cijfer van de laatste drie jaar geen
+voorsprong in Voor jou, en laat de zaal de film weg. Oudere kleine films
+houden hun cijfer. Wat een filmpagina van IMDb ophaalt, telt nu meteen mee
+in Voor jou, en de pagina van de film bij Vanavond krijgt zijn IMDb-cijfer
+ook.
 
 Nieuw in 6.3: tijdens het samen kiezen, in de zaal, bij Voor ons en Op
 afstand, tik je een film aan (of het i-tje op de poster) en lees je waar hij

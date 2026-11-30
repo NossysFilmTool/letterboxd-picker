@@ -10,7 +10,7 @@ import { bepaalSeeds, scoorKandidaten, detailVers, DETAIL_TTL, DETAIL_VERSIE, ST
 import { normaliseer, handtekening, zoekVragen } from './eigenrijen.js';
 import { useT } from './i18n.js';
 import { PRIJSLIJSTEN } from './prijzen.js';
-import { opgeblazenReden } from './opgeblazen.js';
+import { vraagImdb } from './opgeblazen.js';
 import { vraagTweedeMening } from './omdb.js';
 import { KLASSIEK_TOT } from './foryou.js';
 import { logFout } from './foutlog.js';
@@ -115,8 +115,9 @@ export function useForYou(app, actief) {
   const detailSessie = useRef(new Set()); // deze sessie opgehaald: blijft in de cache
   const regio = getRegion();
   const omdbKeys = app.omdbKeys || [];
-  // Vers, en voor een verdacht cijfer ook al door IMDb getoetst (als dat kan)
-  const isVers = (d) => detailVers(d, regio) && !(omdbKeys.length && d.imdb === undefined && opgeblazenReden(d));
+  // Vers, en voor een verdacht cijfer (of een hoog cijfer van weinig
+  // stemmen) ook al door IMDb getoetst, als dat kan
+  const isVers = (d) => detailVers(d, regio) && !(omdbKeys.length && d.imdb === undefined && vraagImdb(d));
   // Tweede mening voor een verdacht TMDB-cijfer: IMDb en Metacritic via OMDb.
   // undefined = (nog) niet gelukt; imdb null = IMDb kent hem niet.
   const tweedeMening = (d) => vraagTweedeMening(d, omdbKeys);
@@ -135,7 +136,7 @@ export function useForYou(app, actief) {
         try {
           const d = await fetchDetailById(id, tmdbKey);
           const s = slank(d);
-          if (omdbKeys.length && d.imdbId && opgeblazenReden(s)) {
+          if (omdbKeys.length && d.imdbId && vraagImdb(s)) {
             const mening = await tweedeMening(d);
             if (mening !== undefined) {
               s.imdb = mening.imdb;
@@ -162,6 +163,21 @@ export function useForYou(app, actief) {
     nieuw.forEach((id) => detailGeprobeerd.current.add(id));
     detailRij.current.push(...nieuw);
     if (!detailLoopt.current) draaiDetails();
+  };
+  // De filmpagina haalde de details en IMDb al op: Voor jou rekent er meteen
+  // mee, zodat wat de pagina zegt ("Voor jou rekent met het IMDb-cijfer") ook
+  // klopt. ext: wat OMDb gaf (zonder imdb: IMDb kent hem niet); undefined:
+  // OMDb lukte niet, dan probeert Voor jou het later zelf
+  const bewaarDetail = (id, d, ext) => {
+    if (id == null || !d) return;
+    const s = slank(d);
+    if (ext) {
+      s.imdb = ext.imdb ?? null;
+      if (ext.mc != null) s.mc = ext.mc;
+    }
+    detailSessie.current.add(id);
+    detailGeprobeerd.current.add(id);
+    setDetails((prev) => snoeiDetails({ ...prev, [id]: s }, detailSessie.current));
   };
 
   const taste = useMemo(
@@ -605,7 +621,7 @@ export function useForYou(app, actief) {
 
   return {
     net, opnieuw,
-    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden,
+    taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail,
     mijnDiensten, setMijnDiensten, dienstenKeuze,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   };

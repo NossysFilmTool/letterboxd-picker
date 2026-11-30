@@ -26,13 +26,15 @@ export const detailVers = (d, regio, nu = Date.now()) => !!d && d.regio === regi
 // van je smaak uit je hoog beoordelde films (beide gemeten op een echt profiel).
 // relatief, hartjes, herkijken, recent: hoe de motor je oordeel leest (lib/oordeel.js);
 // lift en kalibratie: de rem op bekende films (lib/bekendheid.js); makers:
-// schrijvers, camera, muziek en acteurs achter je favorieten.
+// schrijvers, camera, muziek en acteurs achter je favorieten; bewijs: een
+// hoog cijfer van weinig stemmen uit de laatste drie jaar telt pas met IMDb
+// (lib/opgeblazen.js).
 export const STANDAARD_OPTIES = {
   kruis: true, anti: true, idf: true, regisseur: true, regisseurs: 12, watchlist: 0.4, profielFav: true,
-  relatief: true, hartjes: true, herkijken: true, recent: true, lift: true, kalibratie: true, makers: true,
+  relatief: true, hartjes: true, herkijken: true, recent: true, lift: true, kalibratie: true, makers: true, bewijs: true,
 };
 // De onderdelen die de meetlat een voor een kan uitzetten (Jaarboek)
-export const ONDERDELEN = ['relatief', 'hartjes', 'herkijken', 'recent', 'lift', 'kalibratie', 'makers'];
+export const ONDERDELEN = ['relatief', 'hartjes', 'herkijken', 'recent', 'lift', 'kalibratie', 'makers', 'bewijs'];
 
 // Al je beoordelingen op één hoop: Letterboxd-ratings van films op je
 // watchlist plus je ratings.csv (die laatste wint bij dubbel).
@@ -206,11 +208,12 @@ export function scoorKandidaten({
   const verdachteReeksen = new Set(samengevoegd.filter(({ r }) => r.collectie && beoordeelCijfer(r).opgeblazen).map(({ r }) => r.collectie));
   const afgewezenReeksen = new Set(skipped.filter((s) => typeof s === 'object' && s.collectie && s.reden !== 'gezien').map((s) => s.collectie));
   const recs = samengevoegd.filter(({ r }) => !(r.collectie && afgewezenReeksen.has(r.collectie))).map(({ r: r0, seedSet }) => {
-    const oordeel = beoordeelCijfer(r0, { reeksVerdacht: !!(r0.collectie && verdachteReeksen.has(r0.collectie)) });
+    const oordeel = beoordeelCijfer(r0, { reeksVerdacht: !!(r0.collectie && verdachteReeksen.has(r0.collectie)), vroeg: opties.bewijs !== false });
     const { opgeblazen } = oordeel;
     // Met een tweede mening telt het IMDb-cijfer; zonder is het onbetrouwbaar.
-    // Een hoog cijfer van nog maar een handvol stemmen (weinig) dat niemand
-    // kon toetsen: de film blijft, maar het cijfer geeft geen voorsprong
+    // Een hoog cijfer van nog maar een handvol stemmen (weinig), of van weinig
+    // stemmen bij een nieuwe film (vroeg), dat niemand kon toetsen: de film
+    // blijft, maar het cijfer geeft geen voorsprong
     const r = oordeel.ongetoetst ? { ...r0, onbetrouwbaar: true, weinig: true }
       : !opgeblazen ? r0 : oordeel.cijfer != null
         ? { ...r0, opgeblazen, vote: oordeel.cijfer, tmdbVote: r0.vote }

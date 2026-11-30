@@ -493,6 +493,7 @@ export default {
     ond_lift: 'Less weight for films that show up everywhere',
     ond_kalibratie: 'Familiarity like your favourites',
     ond_makers: 'Writers, camera, music and actors',
+    ond_bewijs: 'New films with few votes: score only with IMDb',
     schaalGewoon: 'You give {gem}★ on average, like most people: For you takes your stars as they are.',
     schaalRuim: 'You give {gem}★ on average, more generous than most people. For you takes that into account: a film counts as a favourite from {fav}★.',
     schaalStreng: 'You give {gem}★ on average, stricter than most people. For you takes that into account: a film only counts as a letdown at {laag}★ or less.',

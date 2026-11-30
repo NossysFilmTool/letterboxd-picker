@@ -234,10 +234,10 @@ describe('de meetlat: eerlijk per bekendheid, en per onderdeel', () => {
     const stappen = [];
     const uit = await meetOnderdelen({ watchlist: [], meta, ratedFilms }, { onVoortgang: (n, totaal, wat) => stappen.push([n, totaal, wat]), pauze: async () => {} });
     expect(uit.genoeg).toBe(true);
-    expect(uit.onderdelen.map((o) => o.onderdeel)).toEqual(['relatief', 'lift', 'kalibratie']);
+    expect(uit.onderdelen.map((o) => o.onderdeel)).toEqual(['relatief', 'lift', 'kalibratie', 'bewijs']);
     expect(uit.onderdelen.every((o) => Number.isInteger(o.verschil))).toBe(true);
-    expect(stappen[0]).toEqual([0, 4, null]);
-    expect(stappen.at(-1)).toEqual([3, 4, 'kalibratie']);
+    expect(stappen[0]).toEqual([0, 5, null]);
+    expect(stappen.at(-1)).toEqual([4, 5, 'bewijs']);
   });
 
   it('het jaarboek: wat elk onderdeel oplevert, en hoe Voor jou je sterren leest', async () => {
@@ -287,4 +287,107 @@ describe('je hartjes uit de export', () => {
     const { KOLOMMEN } = await import('../src/lib/sync.js');
     expect(KOLOMMEN.find((k) => k.naam === 'hartjes').sleutels).toEqual(['likes']);
   });
+});
+
+describe('een hoog cijfer van weinig stemmen moet zich bewijzen', () => {
+  beforeEach(() => { cleanup(); seed(); });
+  afterEach(() => { delete global.fetch; });
+  const jaar = new Date().getFullYear();
+  // Succubus: 8,3 bij TMDB van 281 stemmen, 4,7 bij IMDb. Lijsten en
+  // bioscoop zien er gewoon uit, dus geen van de signalen slaat aan.
+  const succubus = { vote: 8.3, votes: 281, year: jaar - 2, lijsten: 60, bios: true };
+
+  it('altijd IMDb erbij, en zonder IMDb telt een nieuw cijfer nog niet mee', async () => {
+    const { opgeblazenReden, moetBewijzen, vroegCijfer, vraagImdb, beoordeelCijfer } = await import('../src/lib/opgeblazen.js');
+    expect(opgeblazenReden(succubus)).toBeNull();
+    expect(moetBewijzen(succubus)).toBe(true);
+    expect(vraagImdb(succubus)).toBe(true);
+    expect(vraagImdb({ vote: 8.3, votes: 5000, lijsten: 900, bios: true })).toBe(false);
+    expect(vraagImdb({ vote: 6.8, votes: 281 })).toBe(false);
+    // met IMDb: oneens, IMDb telt; of IMDb bevestigt, en het cijfer staat
+    expect(beoordeelCijfer({ ...succubus, imdb: 4.7 })).toMatchObject({ opgeblazen: 'oneens', cijfer: 4.7 });
+    expect(beoordeelCijfer({ ...succubus, imdb: 7.6 })).toMatchObject({ opgeblazen: null, cijfer: 8.3 });
+    // zonder IMDb: nog niet getoetst (de meetlat kan dat uitzetten)
+    expect(beoordeelCijfer(succubus)).toMatchObject({ opgeblazen: null, cijfer: 8.3, ongetoetst: true });
+    expect(beoordeelCijfer(succubus, { vroeg: false }).ongetoetst).toBeUndefined();
+    // drie jaar of ouder: door filmliefhebbers beoordeeld, het cijfer staat
+    expect(vroegCijfer({ ...succubus, year: jaar - 3 })).toBe(false);
+    expect(beoordeelCijfer({ ...succubus, year: jaar - 3 }).ongetoetst).toBeUndefined();
+  });
+
+  it('Voor jou: zonder IMDb geen voorsprong, met IMDb valt hij af', async () => {
+    const { scoorKandidaten, bepaalSeeds, STANDAARD_OPTIES } = await import('../src/lib/kandidaten.js');
+    const { buildTaste } = await import('../src/lib/taste.js');
+    const { degelijk, gedempt } = await import('../src/lib/foryou.js');
+    const f = (id, title, year, vote, votes) => ({ id, title, year, vote, votes, genre_ids: [27] });
+    const meta = {
+      'a|2000': { id: 1, genres: ['Horror'], recs: [f(20, 'Succubus', jaar - 2, 8.3, 281), f(21, 'Oude Parel', 2012, 7.8, 400)] },
+      'b|2001': { id: 2, genres: ['Horror'], recs: [] },
+      'c|2002': { id: 3, genres: ['Horror'], recs: [] },
+    };
+    const ratedFilms = [film('a|2000', 5), film('b|2001', 4.5), film('c|2002', 4.5)];
+    const basis = { watchlist: [], meta, ratedFilms, seeds: bepaalSeeds({ watchlist: [], ratedFilms, meta }), regisseurs: [], taste: buildTaste({ watchlist: [], ratedFilms, meta }), uitleg: (k) => k };
+    const zonder = Object.fromEntries(scoorKandidaten(basis).recs.map((r) => [r.title, r]));
+    expect(zonder.Succubus).toMatchObject({ onbetrouwbaar: true, weinig: true });
+    expect(zonder.Succubus.redenen).toContain('verken.weinigUitleg');
+    expect(gedempt(zonder.Succubus)).toBe(6.2); // dus niet in Top voor jou
+    // een oudere kleine film met een hoog cijfer blijft gewoon staan
+    expect(zonder['Oude Parel'].onbetrouwbaar).toBeUndefined();
+    // de meetlat kan het onderdeel uitzetten
+    const uit = Object.fromEntries(scoorKandidaten({ ...basis, opties: { ...STANDAARD_OPTIES, bewijs: false } }).recs.map((r) => [r.title, r]));
+    expect(uit.Succubus.onbetrouwbaar).toBeUndefined();
+    // met IMDb: oneens, en onder de 6,5 komt hij in geen enkele rij meer
+    const det = (extra) => ({ v: 3, regio: 'NL', at: Date.now(), runtime: 103, flat: [], lijsten: 60, bios: true, ...extra });
+    const met = Object.fromEntries(scoorKandidaten({ ...basis, details: { 20: det({ imdb: 4.7 }) } }).recs.map((r) => [r.title, r]));
+    expect(met.Succubus).toMatchObject({ opgeblazen: 'oneens', vote: 4.7, tmdbVote: 8.3 });
+    expect(degelijk(met.Succubus)).toBe(false);
+  });
+
+  it('in de app: Voor jou vraagt IMDb zelf, en de filmpagina geeft wat ze ophaalde door', async () => {
+    const calls = [];
+    const json = (obj) => ({ ok: true, status: 200, json: async () => obj });
+    const kand = (id, title, year, vote, votes) => ({ id, title, year, vote, votes, poster: null, genre_ids: [27], lang: 'en' });
+    const detailJson = (id) => {
+      const k = id === 900 ? kand(900, 'Succubus', jaar - 2, 8.3, 281) : kand(id, `Stevige Film ${id}`, 2015, 7.6, 3000);
+      return {
+        id, title: k.title, release_date: `${k.year}-05-01`, vote_average: k.vote, vote_count: k.votes, imdb_id: `tt${id}`,
+        runtime: 100, genres: [{ id: 27, name: 'Horror' }], overview: '', lists: { total_results: id === 900 ? 60 : 400 },
+        release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 3 }] }] },
+      };
+    };
+    global.fetch = async (url) => {
+      const s = String(url);
+      calls.push(s);
+      const u = new URL(s);
+      if (s.includes('omdbapi')) return json({ Response: 'True', imdbRating: u.searchParams.get('i') === 'tt900' ? '4.7' : '7.1', imdbVotes: '1,234', Ratings: [] });
+      const m = u.pathname.replace(/^\/3/, '').match(/^\/movie\/(\d+)$/);
+      if (m) return json(detailJson(+m[1]));
+      if (/\/credits$/.test(u.pathname)) return json({ crew: [], cast: [] });
+      return json({ results: [], total_pages: 1 });
+    };
+    localStorage.clear();
+    localStorage.setItem('picker.settings', JSON.stringify({ tmdbKey: 'x', lang: 'nl', omdbKeys: ['k1'] }));
+    localStorage.setItem('picker.ratedFilms', JSON.stringify([film('a|2000', 5), film('b|2001', 5), film('c|2002', 4.5)]));
+    localStorage.setItem('picker.watchlist', JSON.stringify([{ key: 'a|2000', name: 'a', year: 2000 }]));
+    const recs = [kand(900, 'Succubus', jaar - 2, 8.3, 281), ...[901, 902, 903, 904, 905].map((id) => kand(id, `Stevige Film ${id}`, 2015, 7.6, 3000))];
+    localStorage.setItem('picker.meta', JSON.stringify(Object.fromEntries(['a|2000', 'b|2001', 'c|2002'].map((k, i) => [k, {
+      id: i + 1, vote: 7, votes: 4000, genres: ['Horror'], at: Date.now(), sims: [], recs, makers: [],
+    }]))));
+    const omdb = (id) => calls.filter((c) => c.includes('omdbapi') && c.includes(`i=tt${id}`)).length;
+    const kandDetails = () => JSON.parse(localStorage.getItem('picker.kandDetails') || '{}');
+    render(<App />);
+    fireEvent.click(screen.getAllByLabelText('Programma')[0]);
+    // Succubus moet zich bewijzen: Voor jou vraagt IMDb, en hij valt af
+    await waitFor(() => expect(kandDetails()['900']?.imdb).toBe(4.7), { timeout: 4000 });
+    expect(omdb(900)).toBe(1);
+    expect(await screen.findByLabelText('Open Stevige Film 901', {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.queryByLabelText('Open Succubus')).toBeNull();
+    // een film met genoeg stemmen hoeft niets te bewijzen: geen IMDb-verzoek
+    await waitFor(() => expect(kandDetails()['901']).toBeTruthy());
+    expect(omdb(901)).toBe(0);
+    // de filmpagina haalt IMDb op, en Voor jou rekent er meteen mee
+    fireEvent.click(screen.getByLabelText('Open Stevige Film 901'));
+    await waitFor(() => expect(kandDetails()['901']?.imdb).toBe(7.1), { timeout: 4000 });
+    expect(omdb(901)).toBe(1);
+  }, 15000);
 });

@@ -37,7 +37,7 @@
 // Een beetje toeval zorgt dat twee avonden niet hetzelfde aanbieden als het
 // verschil klein is.
 import { GENRES, discover, fetchDetailById } from './tmdb.js';
-import { opgeblazenReden, beoordeelCijfer } from './opgeblazen.js';
+import { opgeblazenReden, beoordeelCijfer, vraagImdb, vroegCijfer } from './opgeblazen.js';
 import { filterPot, metStandaard } from './avondFilters.js';
 import { appScore } from './pick.js';
 import { matchScore } from './taste.js';
@@ -339,13 +339,13 @@ export async function zoekAanraders({
 
   // De volledige score, met de filmdata
   const mijn = new Set(diensten);
-  // De tweede mening (IMDb): uit de cache, of voor een verdacht cijfer
-  // gevraagd als dat kan
+  // De tweede mening (IMDb): uit de cache, of voor een verdacht cijfer (of
+  // een hoog cijfer van weinig stemmen) gevraagd als dat kan
   const meningVoor = async (m) => {
     if (!m?.id) return null;
     const d = details?.[m.id];
     if (d?.imdb != null) return { imdb: d.imdb, mc: d.mc ?? null };
-    if (!tweedeMening || !m.imdbId || !opgeblazenReden(m)) return null;
+    if (!tweedeMening || !m.imdbId || !vraagImdb(m)) return null;
     try { return (await tweedeMening(m)) || null; } catch { return null; }
   };
   const beoordeel = ({ k, m, mening }) => {
@@ -356,8 +356,9 @@ export async function zoekAanraders({
     if (m.collectie && weg.reeksen.has(m.collectie)) return null;
     // Een verdacht cijfer telt alleen met een tweede mening (IMDb) die het
     // bevestigt of een lager cijfer geeft om mee te rekenen. En ligt IMDb
-    // ver onder TMDB, dan telt IMDb (ook zonder signaal)
-    if (opgeblazenReden(m) && mening?.imdb == null) return null;
+    // ver onder TMDB, dan telt IMDb (ook zonder signaal). Een hoog cijfer
+    // van weinig stemmen bij een nieuwe film (vroeg) ook alleen met IMDb
+    if ((opgeblazenReden(m) || vroegCijfer(m)) && mening?.imdb == null) return null;
     const oordeel = beoordeelCijfer({ ...m, imdb: mening?.imdb ?? null, mc: mening?.mc ?? null });
     if (oordeel.cijfer == null) return null;
     const cijfer = oordeel.cijfer;
