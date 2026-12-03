@@ -218,7 +218,10 @@ export function matchScore(cand, taste) {
   if (negGenres.length) redenen.push(tt('taste.negGenre', { genre: negGenres[0] }));
   if (cand.year && (taste.decades[decadeOf(cand.year)] ?? 0) > 0.35) redenen.push(tt('taste.yourEra', { era: String(decadeOf(cand.year)).slice(2) }));
   if (cand.lang && cand.lang !== 'en' && taste.nietEngels >= 0.35) redenen.push(tt('taste.nonEnglish'));
-  if (cand.vote && adj >= 7.3) redenen.push(tt('taste.strongRated', { score: getLang() === 'nl' ? String(cand.vote).replace('.', ',') : String(cand.vote), n: n >= 1000 ? `${Math.round(n / 1000)}k` : n }));
+  // Gerekend met het bijgestuurde cijfer (vote), in de tekst het getal dat je
+  // ziet: het TMDB-cijfer zelf (tmdbVote), of dat van IMDb als het rechtgezet is
+  const toon = cand.opgeblazen ? cand.vote : (cand.tmdbVote ?? cand.vote);
+  if (cand.vote && adj >= 7.3) redenen.push(tt('taste.strongRated', { score: getLang() === 'nl' ? String(toon).replace('.', ',') : String(toon), n: n >= 1000 ? `${Math.round(n / 1000)}k` : n }));
   if (cand.votes != null && cand.votes < 40) redenen.push(tt('taste.barelyRated', { count: cand.votes }));
   if (cand.votes && cand.votes < 3000 && taste.medianVotes < 8000) redenen.push(tt('taste.obscure'));
 

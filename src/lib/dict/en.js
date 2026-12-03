@@ -670,7 +670,7 @@ export default {
     voorlopig: 'provisional', appScoreVoorlopig: '{appScore}, provisional', voorlopigTitle: 'Provisional: fewer than a thousand votes so far, so the score may still shift.',
     eyebrow: 'Your pick for tonight', appScore: '{appScore}', trailer: 'Trailer', more: 'more', less: 'less',
     notFoundStreaming: 'Not found on your region\u2019s streaming services',
-    opgeblazen: 'This TMDB score is still uncertain: {waarom}. For you and the house vote only count it once IMDb confirms it.',
+    opgeblazen: 'This TMDB score is still uncertain: {waarom}. It counts for For you and the house vote only once IMDb confirms it.',
     opgeblazenBijgestuurd: 'scores like this are often well too high on TMDB; adjusted, it is a {cijfer}',
     opgeblazenOnmogelijk: 'a {cijfer} from only {stemmen} votes is not realistic',
     opgeblazenOneens: 'TMDB gives it a {tmdb}, IMDb a {imdb}: the TMDB score looks inflated by fans or bots and is not counted.',

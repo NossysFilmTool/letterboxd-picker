@@ -192,7 +192,9 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
       const key = filmKey(r.title, r.year);
       const gezien = app.seenSet.has(key) || seenIds.has(r.id) || !!isGezien?.(r);
       const bekend = gezien || ownIdsAll.has(r.id) || ownKeysAll.has(key) || !!isBekend?.(r);
-      return { ...withExt, ...matchScore(r, taste), appScore: ns, onzeker: oordeel.ongetoetst, bronnen: aantalBronnen(withExt), bekend, gezien, jouwScore: gezien ? app.ratings[key] : null };
+      // de match rekent zoals Voor jou: bijgestuurd, een onzeker cijfer neutraal
+      const match = matchScore({ ...r, vote: oordeel.ongetoetst ? NEUTRAAL_CIJFER : (ns ?? r.vote), tmdbVote: r.vote, opgeblazen: oordeel.opgeblazen }, taste);
+      return { ...withExt, ...match, appScore: ns, onzeker: oordeel.ongetoetst, bronnen: aantalBronnen(withExt), bekend, gezien, jouwScore: gezien ? app.ratings[key] : null };
     });
     if (verbergGezien) {
       const voor = list.length;

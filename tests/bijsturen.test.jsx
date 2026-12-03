@@ -64,6 +64,11 @@ describe('het TMDB-cijfer bijgestuurd', () => {
     const titels = [...document.querySelectorAll('.rec h2')].map((h) => h.textContent);
     expect(titels).toEqual(['Oude Klassieker', 'Degelijk', 'Spaans Drama', 'Opgeblazen Nieuw', 'Concertfilm']);
     expect(screen.getByText('9?').title).toContain('geen IMDb-cijfer');
+    // de redenen rekenen zo ook: een onzeker cijfer heet niet "sterk
+    // beoordeeld", en de tekst noemt het getal dat erbij staat (TMDB 8,1)
+    const kaart = (titel) => [...document.querySelectorAll('.rec')].find((el) => el.querySelector('h2')?.textContent === titel)?.textContent;
+    expect(kaart('Concertfilm')).not.toContain('sterk beoordeeld');
+    expect(kaart('Oude Klassieker')).toContain('sterk beoordeeld (8,1 bij 9k stemmen)');
     // met alleen TMDB staat er TMDB, geen ShutterScore
     expect(document.body.textContent).toContain('TMDB 8,4');
     expect(document.querySelector('.rec')?.textContent).not.toContain('ShutterScore');

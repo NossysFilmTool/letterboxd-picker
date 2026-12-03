@@ -671,7 +671,7 @@ export default {
     voorlopig: 'voorlopig', appScoreVoorlopig: '{appScore}, voorlopig', voorlopigTitle: 'Voorlopig: er zitten nog geen duizend stemmen achter, dus het cijfer kan nog schuiven.',
     eyebrow: 'Jouw pick voor vanavond', appScore: '{appScore}', trailer: 'Trailer', more: 'meer', less: 'minder',
     notFoundStreaming: 'Niet gevonden bij streamingdiensten in jouw regio',
-    opgeblazen: 'Dit TMDB-cijfer is nog onzeker: {waarom}. Voor jou en de zaal tellen het pas mee als IMDb het bevestigt.',
+    opgeblazen: 'Dit TMDB-cijfer is nog onzeker: {waarom}. Voor jou en de zaal telt het pas mee als IMDb het bevestigt.',
     opgeblazenBijgestuurd: 'zulke cijfers staan op TMDB vaak flink te hoog, bijgestuurd is het een {cijfer}',
     opgeblazenOnmogelijk: 'een {cijfer} bij maar {stemmen} stemmen is niet realistisch',
     opgeblazenLijsten: 'veel hoge stemmen, maar de film staat nauwelijks in lijsten van filmliefhebbers',
