@@ -43,7 +43,7 @@ export function maakBeoordelaar({ taste, extVan = () => null, isGezien = () => f
     const gezien = !!isGezien(r, key);
     const bekend = gezien || !!isBekend(r, key);
     // de match rekent zoals Voor jou: bijgestuurd, een onzeker cijfer neutraal
-    const match = matchScore({ ...r, vote: oordeel.ongetoetst ? NEUTRAAL_CIJFER : (cijfer ?? r.vote), tmdbVote: r.vote, opgeblazen: oordeel.opgeblazen }, taste);
+    const match = matchScore({ ...r, vote: oordeel.ongetoetst ? NEUTRAAL_CIJFER : (cijfer ?? r.vote), tmdbVote: r.vote, opgeblazen: oordeel.opgeblazen, onbetrouwbaar: oordeel.ongetoetst }, taste);
     const uit = {
       ...metExt, ...match, appScore: cijfer, onzeker: oordeel.ongetoetst, bronnen: aantalBronnen(metExt),
       bekend, gezien, jouwScore: gezien ? ratings[key] ?? null : null,

@@ -39,7 +39,9 @@ export function betrouwbaarCijfer(m) {
 const enGenre = (naam) => GENRES.find((g) => g.en === naam || g.nl === naam);
 export function smaakVan(m, taste) {
   if (!m || !taste?.genres) return null;
-  const { score } = matchScore({ vote: betrouwbaarCijfer(m), votes: m.votes, year: m.year, lang: m.lang, genres: m.genres, keywords: m.keywords }, taste);
+  const vote = betrouwbaarCijfer(m);
+  // een neutraal cijfer in plaats van een onzeker: zonder jouw leeftijdsscheefheid
+  const { score } = matchScore({ vote, onbetrouwbaar: vote === NEUTRAAL_CIJFER, votes: m.votes, year: m.year, lang: m.lang, genres: m.genres, keywords: m.keywords }, taste);
   // dezelfde maat als de redenen bij het matchpercentage (taste.js)
   const gKaart = taste.genreVoorkeur || taste.genres;
   const dKaart = taste.decadeVoorkeur || taste.decades || {};

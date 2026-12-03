@@ -2,6 +2,7 @@
 // uitlegbaar match-percentage voor elke kandidaat-film.
 import { GENRES } from './tmdb.js';
 import { doelVerdeling } from './bekendheid.js';
+import { beoordeelCijfer } from './opgeblazen.js';
 
 const decadeOf = (year) => (year ? Math.floor(year / 10) * 10 : null);
 
@@ -53,14 +54,14 @@ function voorkeurUit(rijen, extra = {}) {
   const max = Math.max(VOORKEUR_VLOER, ...Object.values(ruw).map(Math.abs));
   return Object.fromEntries(Object.entries(ruw).map(([k, v]) => [k, v / max]));
 }
-// De voorkeur weegt zwaarder naarmate je meer beoordeelde (tot 90% vanaf 30
-// films); de rest blijft hoe vaak je het kijkt of op je watchlist zet. Meer
-// dan 10% tilt drama, dat in bijna elke lijst het vaakst staat, toch weer
-// boven de rest. Met alleen een watchlist is er niets te vergelijken en telt
-// alleen dat.
-function mengVoorkeur(voorkeur, volume, n) {
+// De voorkeur weegt zwaarder naarmate je meer beoordeelde (tot `max`, bij
+// genres 90%, vanaf 30 films); de rest blijft hoe vaak je het kijkt of op je
+// watchlist zet. Bij genres tilt meer dan 10% drama, dat in bijna elke lijst
+// het vaakst staat, toch weer boven de rest. Met alleen een watchlist is er
+// niets te vergelijken en telt alleen dat.
+function mengVoorkeur(voorkeur, volume, n, max = 0.9) {
   if (!voorkeur) return volume;
-  const a = 0.9 * Math.min(1, n / 30);
+  const a = max * Math.min(1, n / 30);
   const uit = {};
   new Set([...Object.keys(voorkeur), ...Object.keys(volume)]).forEach((k) => {
     uit[k] = Math.max(-1, Math.min(1, a * (voorkeur[k] ?? 0) + (1 - a) * (volume[k] ?? 0)));
@@ -68,7 +69,72 @@ function mengVoorkeur(voorkeur, volume, n) {
   return uit;
 }
 
-export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skipped = [], idf = false, profielUitFavorieten = false }) {
+// Bij het tijdperk telt hoe vaak je een decennium kijkt voor de helft mee
+// (bij genres 10%). Gemeten op een echt profiel (558 beoordelingen, 83% van
+// de favorieten uit 2010 of later): met alleen de voorkeur bleef een
+// decennium dat je nooit kijkt neutraal, en stonden er klassiekers uit de
+// jaren '40 en '50 boven films uit de tijd die je wel kijkt.
+const TIJDPERK_VOORKEUR = 0.5;
+
+function huidigJaar() {
+  const d = new Date();
+  return d.getFullYear() + d.getMonth() / 12;
+}
+
+// Jouw eigen scheefheid naar leeftijd. De bijsturing (lib/bijsturen.js) haalt
+// het TMDB-cijfer van nieuwe films omlaag, omdat filmliefhebbers elders (IMDb)
+// ze lager geven. Of dat ook voor jóu geldt, staat in je sterren. Per
+// leeftijdsgroep: hoeveel je sterren (op tien) boven wat het cijfer van de
+// tool voorspelt liggen. Voorspeld met een rechte lijn door al je films,
+// want je sterren lopen minder ver uiteen dan de cijfers: een klassieker met
+// een 8,4 geef je bijna altijd minder dan 8,4, hoe oud hij ook is. Zonder die
+// lijn leek dat een afkeer van oude films en werd de top 50 voor 90% nieuw.
+// Gedempt naar 0 bij weinig films (alsof er LEEFTIJD_K films zonder verschil
+// bij zaten) en begrensd.
+// De match telt het op bij het cijfer; wat je ziet blijft het cijfer zelf.
+// Gemeten op een echt profiel (558 beoordelingen): films van 2 tot 10 jaar
+// oud kregen 0,4 meer dan TMDB, films van 20+ jaar 0,1 minder, terwijl de
+// bijsturing nieuwe films juist 0,5 omlaag haalde. De sterren liepen beter
+// gelijk met het kale cijfer (0,47) dan met het bijgestuurde (0,44). Na de
+// lijn: +0,2 voor films van 2 tot 10 jaar, -0,4 voor 20+. Samen met het
+// tijdperk en de taal (matchScore) kwamen 28 in plaats van 21 van de 96
+// verborgen favorieten terug in de top 50 (de meetlat).
+export const LEEFTIJD_GRENZEN = [2, 5, 10, 20]; // jaren; daarna 20+
+const LEEFTIJD_K = 15;
+const LEEFTIJD_MAX = 0.8;
+const LEEFTIJD_MIN_FILMS = 20;
+export const leeftijdGroep = (year, nu) => {
+  const l = nu - (year + 0.5);
+  let i = 0;
+  while (i < LEEFTIJD_GRENZEN.length && l >= LEEFTIJD_GRENZEN[i]) i++;
+  return i;
+};
+//   ratedFilms: [{ key, year, rating, ster? }]; meta: filmdata per key
+// Geeft { nu, per: [verschuiving per groep] }, of null met te weinig films.
+export function leeftijdScheefheid(ratedFilms, meta, nu = huidigJaar()) {
+  const rijen = [];
+  ratedFilms.forEach((f) => {
+    const m = meta[f.key];
+    const year = m?.year ?? f.year;
+    if (!m?.vote || !m.votes || !year) return;
+    const { cijfer } = beoordeelCijfer({ ...m, year });
+    if (cijfer == null) return;
+    rijen.push({ groep: leeftijdGroep(year, nu), x: cijfer, y: 2 * (f.ster ?? f.rating) });
+  });
+  if (rijen.length < LEEFTIJD_MIN_FILMS) return null;
+  const mx = rijen.reduce((s, r) => s + r.x, 0) / rijen.length;
+  const my = rijen.reduce((s, r) => s + r.y, 0) / rijen.length;
+  let sxy = 0; let sxx = 0;
+  rijen.forEach((r) => { sxy += (r.x - mx) * (r.y - my); sxx += (r.x - mx) ** 2; });
+  const helling = sxx > 0 ? sxy / sxx : 0;
+  const som = new Array(LEEFTIJD_GRENZEN.length + 1).fill(0);
+  const n = [...som];
+  rijen.forEach((r) => { som[r.groep] += r.y - (my + helling * (r.x - mx)); n[r.groep] += 1; });
+  const per = som.map((s, i) => Math.round(100 * Math.max(-LEEFTIJD_MAX, Math.min(LEEFTIJD_MAX, s / (n[i] + LEEFTIJD_K)))) / 100);
+  return { nu, per };
+}
+
+export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skipped = [], idf = false, profielUitFavorieten = false, nu = huidigJaar() }) {
   const gRaw = {}; const dRaw = {}; const kRaw = {}; const kName = {}; const kFilms = {};
   const add = (obj, k, v) => { obj[k] = (obj[k] || 0) + v; };
   // Zeldzaamheid (idf): een trefwoord dat op een groot deel van je hele
@@ -174,7 +240,7 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
     // Waar je meer van houdt dan van je gemiddelde film (het matchpercentage
     // en de redenen op de kaart)
     genreVoorkeur: mengVoorkeur(voorkeurUit(gRijen, gFeedback), genres, gRijen.length),
-    decadeVoorkeur: mengVoorkeur(voorkeurUit(dRijen), decades, dRijen.length),
+    decadeVoorkeur: mengVoorkeur(voorkeurUit(dRijen), decades, dRijen.length, TIJDPERK_VOORKEUR),
     themes,
     themeName: kName,
     topThemes,
@@ -182,6 +248,8 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
     medianVotes: votesSorted[Math.floor(votesSorted.length / 2)] || 20000,
     // De mix van bekend en onbekend onder je 4★+-films (lib/bekendheid.js)
     bekendheid: doelVerdeling(hoogMetas.map((m) => m.votes)),
+    // Hoe jij nieuwe en oude films geeft tegen het cijfer van de tool
+    leeftijd: leeftijdScheefheid(ratedFilms, meta, nu),
     sterk: signaal >= 20, // genoeg ratings om het profiel serieus te nemen
   };
 }
@@ -215,7 +283,13 @@ export function matchScore(cand, taste) {
   // weegt het eigen cijfer half mee, bij 3k (Nomadland) vrijwel volledig.
   const PRIOR = 6.2; const C = 120;
   const adj = cand.vote ? (cand.vote * n + PRIOR * C) / (n + C) : PRIOR;
-  const q = Math.min(Math.max((adj - 5) / 3.5, 0), 1);
+  // plus jouw eigen scheefheid naar leeftijd (leeftijdScheefheid); niet bij
+  // een neutraal cijfer dat voor een onzeker cijfer in de plaats kwam
+  const eigen = cand.vote && cand.year && taste.leeftijd && !cand.onbetrouwbaar
+    ? taste.leeftijd.per[leeftijdGroep(cand.year, taste.leeftijd.nu)] ?? 0
+    : 0;
+  const adjEigen = eigen ? ((cand.vote + eigen) * n + PRIOR * C) / (n + C) : adj;
+  const q = Math.min(Math.max((adjEigen - 5) / 3.5, 0), 1);
 
   // 2. Genre-affiniteit: gemiddelde voorkeur voor de genres (buildTaste);
   // een met de hand gemaakt profiel zonder voorkeur gebruikt de affiniteit
@@ -233,8 +307,14 @@ export function matchScore(cand, taste) {
   // 3. Tijdperk
   const d = cand.year ? ((dKaart[decadeOf(cand.year)] ?? 0) * 0.5 + 0.5) : 0.5;
 
-  // 4. Taal: niet-Engels scoort mee met jouw aandeel niet-Engels kijken
-  const t = cand.lang ? (cand.lang !== 'en' ? taste.nietEngels : 1 - taste.nietEngels * 0.5) : 0.6;
+  // 4. Taal: naar jouw aandeel niet-Engels. Kijk je beide flink (tot 50/50),
+  // dan scoren beide vol; pas wat je zelden kiest, zakt. Vroeger kreeg
+  // niet-Engels pas vanaf tweederde niet-Engels kijken geen aftrek: bij een
+  // profiel met 40% niet-Engelse favorieten kostte elke niet-Engelse film
+  // zo'n drie punten.
+  const t = cand.lang
+    ? Math.min(1, 2 * (cand.lang !== 'en' ? taste.nietEngels : 1 - taste.nietEngels))
+    : 0.6;
 
   // 5. Obscuriteit: hoe dichter bij jouw gebruikelijke bekendheidsniveau
   let o = 0.5;

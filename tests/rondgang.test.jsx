@@ -306,7 +306,7 @@ describe('rondgang Programma: talen in Zoeken', () => {
   });
 });
 
-describe('Voor jou: genre en tijdperk naar voorkeur, niet naar hoeveelheid', () => {
+describe('Voor jou: genre naar voorkeur, tijdperk half naar hoeveelheid', () => {
   beforeEach(() => { setLang('nl'); });
 
   // Veel drama uit de jaren '10 rond je gemiddelde, een handvol horror uit de
@@ -344,7 +344,9 @@ describe('Voor jou: genre en tijdperk naar voorkeur, niet naar hoeveelheid', () 
     const horror = matchScore(kaart('Horror', 1975), taste);
     const tekst = (m) => m.redenen.join(' | ');
     expect(tekst(drama)).not.toContain('Drama past bij je hoogst beoordeelde films');
-    expect(tekst(drama)).not.toContain("jaren '10 is jouw tijdperk");
+    // bij het tijdperk telt hoe vaak je kijkt voor de helft mee: de jaren '10
+    // waar je dertig films uit zag, mogen ook "jouw tijdperk" heten
+    expect(taste.decadeVoorkeur[1970]).toBeGreaterThan(taste.decadeVoorkeur[2010]);
     expect(tekst(horror)).toContain('Horror past bij je hoogst beoordeelde films');
     expect(tekst(horror)).toContain("jaren '70 is jouw tijdperk");
     // en dat zie je in het recept: meer genre- en tijdperkpunten voor horror
