@@ -223,7 +223,8 @@ describe('V2 smoke (3/4)', () => {
     expect(talen).toContain('cn'); // Kantonees, zoals TMDB het noemt
     expect(talen).not.toContain('en');
     expect(document.body.textContent).toContain('156 resultaten');
-    expect(document.body.textContent).toContain('pagina 1 van 8');
+    // de rest van de 156 komt onder de lijst met Meer laden
+    expect(screen.getByText('Meer laden')).toBeTruthy();
     delete global.fetch;
   });
 

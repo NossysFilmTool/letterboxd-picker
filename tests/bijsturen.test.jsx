@@ -72,9 +72,10 @@ describe('het TMDB-cijfer bijgestuurd', () => {
     // met alleen TMDB staat er TMDB, geen ShutterScore
     expect(document.body.textContent).toContain('TMDB 8,4');
     expect(document.querySelector('.rec')?.textContent).not.toContain('ShutterScore');
-    // de volgende pagina: de volgende drie TMDB-pagina's
-    fireEvent.click(screen.getByText('Volgende pagina (2/2)'));
+    // meer laden: de volgende drie TMDB-pagina's, onder wat er al staat
+    fireEvent.click(screen.getByText('Meer laden'));
     await screen.findByText('Volgende Pagina');
+    expect(screen.getByText('Degelijk')).toBeTruthy();
     expect(urls.filter((x) => x.includes('/discover/movie')).map((x) => new URL(x).searchParams.get('page')).slice(3).sort()).toEqual(['4', '5', '6']);
   });
 

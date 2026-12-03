@@ -31,6 +31,14 @@ const OP_MATCH = 'match';
 // pagina's tegelijk van en zet ze op volgorde.
 const OP_SCORE = 'vote_average.desc';
 const ZOEK_SCORE = { minStemmen: 100, paginas: 3, ruimte: 0.5 };
+// Wat de tool zelf na het ophalen zeeft (minimumscore, al gezien, je lijsten)
+// kan een TMDB-pagina van twintig tot één film terugbrengen. Dan haalt hij
+// meteen verder tot er een volle lijst te zien is, in plaats van je door
+// pagina's met één film (of geen) te laten bladeren: tot `doel` nieuwe films
+// (bij een milde zeef, die minder dan de helft weghaalt, al bij `min`), per
+// keer hooguit `maxPaginas` pagina's, `tegelijk` tegelijk, zoveel als bij hoe
+// streng de zeef tot nu toe was.
+const AANVUL = { min: 10, doel: 20, maxPaginas: 10, tegelijk: 5, perPagina: 20 };
 // Speelduur: een minimum (60+) of een maximum ('max105' is kort, zoals in Voor jou)
 const RUNTIMES = [['', 'anyDuration'], ['max90', 'runtimeMax90'], ['max105', 'runtimeKort'], ['max120', 'runtimeMax120'], [60, 'runtime60'], [90, 'runtime90'], [120, 'runtime120']];
 const maxDuur = (r) => (typeof r === 'string' && r.startsWith('max') ? +r.slice(3) : null);
@@ -94,7 +102,6 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
   const [res, setRes] = useState(null); // { films, totalResults, totalPages, tekstZoek }
   const [personen, setPersonen] = useState([]);
   const [maker, setMaker] = useState(null);
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [scores, setScores] = useState({}); // tmdbId -> ext (op verzoek, voor de app-score)
   const [scoresLaden, setScoresLaden] = useState(false);
@@ -168,7 +175,7 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
 
   // q en over: een voorbeeldzoekopdracht geeft zijn eigen tekst en criteria
   // mee (de nieuwe stand is er pas bij de volgende render)
-  const zoek = async (targetPage = 1, { q = tekst.trim(), over = {} } = {}) => {
+  const zoek = async ({ q = tekst.trim(), over = {} } = {}) => {
     if (!tmdbKey) { meld(tr('zoek.needKey')); return; }
     setLoading(true);
     setMaker(null);
@@ -183,23 +190,61 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
         ]);
         setRes({ films, totalResults: films.length, totalPages: 1, tekstZoek: true, term: q });
         setPersonen(ppl);
-        setPage(1);
         // Een naam: meteen de filmografie (de titels blijven een tik verder),
         // tenzij er ook een film precies zo heet
         const persoon = ppl.find((p) => plat(p.name) === plat(q));
         if (persoon && !films.some((f) => plat(f.title) === plat(q))) await openMaker(persoon);
       } else {
-        // Op score of match: een paar TMDB-pagina's tegelijk, zodat het
-        // bijsturen en de match iets te ordenen hebben
-        const per = opScore ? ZOEK_SCORE.paginas : 1;
-        const delen = await Promise.all(Array.from({ length: per }, (_, i) => discover(tmdbKey, { ...criteria(), ...over, page: (targetPage - 1) * per + 1 + i })
-          .catch((e) => (i === 0 ? Promise.reject(e) : null))));
-        const gezienId = new Set();
-        const films = delen.flatMap((d) => d?.results || []).filter((r) => !gezienId.has(r.id) && gezienId.add(r.id));
-        setRes({ films, totalResults: delen[0].totalResults, totalPages: Math.ceil(delen[0].totalPages / per), tekstZoek: false });
+        setRes({ ...(await haalAan(1, [], over)), tekstZoek: false });
         setPersonen([]);
-        setPage(targetPage);
       }
+    } catch (e) { meld(tr('zoek.zoekenMislukt', { msg: e.message }), { soort: 'fout' }); }
+    setLoading(false);
+  };
+
+  // TMDB-pagina's ophalen vanaf `vanaf`, achter de films die er al staan.
+  // Op score of match eerst een paar tegelijk, zodat het bijsturen en de
+  // match iets te ordenen hebben; zeven de eigen filters veel weg, dan meteen
+  // verder (AANVUL)
+  const haalAan = async (vanaf, al, over = {}) => {
+    const crit = { ...criteria(), ...over };
+    const zichtbaar = (films) => verwerk(films, { tekstZoek: false, filmografie: false }).lijst.length;
+    const ids = new Set(al.map((f) => f.id));
+    const start = zichtbaar(al);
+    let films = al;
+    let p = vanaf - 1;
+    let info = null;
+    for (;;) {
+      const nieuw = films.length - al.length;
+      const erbij = zichtbaar(films) - start;
+      let n;
+      if (!info) n = opScore ? ZOEK_SCORE.paginas : 1;
+      else {
+        // alleen verder als de eigen filters iets wegzeefden, en dan zoveel
+        // pagina's als bij deze strengheid nodig lijkt
+        if (erbij >= AANVUL.doel || erbij === nieuw || (erbij >= AANVUL.min && erbij * 2 >= nieuw)) break;
+        const per = (erbij / Math.max(1, nieuw)) * AANVUL.perPagina;
+        n = Math.min(AANVUL.tegelijk, Math.max(1, Math.ceil((AANVUL.doel - erbij) / Math.max(per, 1))));
+      }
+      n = Math.min(n, (info?.totalPages ?? Infinity) - p, AANVUL.maxPaginas - (p - vanaf + 1));
+      if (n <= 0) break;
+      const eerste = !info;
+      const delen = await Promise.all(Array.from({ length: n }, (_, i) => discover(tmdbKey, { ...crit, page: p + 1 + i })
+        .catch((e) => (eerste && i === 0 ? Promise.reject(e) : null))));
+      info = info || delen[0];
+      p += n;
+      films = [...films, ...delen.flatMap((d) => d?.results || []).filter((r) => !ids.has(r.id) && ids.add(r.id))];
+    }
+    return { films, geladen: Math.min(p, info.totalPages), totalResults: info.totalResults, totalPages: info.totalPages };
+  };
+
+  // Meer laden: de volgende TMDB-pagina's onder wat er al staat
+  const meer = async () => {
+    if (!res || res.tekstZoek || loading) return;
+    setLoading(true);
+    try {
+      const verder = await haalAan(res.geladen + 1, res.films);
+      setRes((oud) => ({ ...oud, ...verder }));
     } catch (e) { meld(tr('zoek.zoekenMislukt', { msg: e.message }), { soort: 'fout' }); }
     setLoading(false);
   };
@@ -216,18 +261,18 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
   };
 
   // Voorbeelden op een lege zoekpagina: een naam, een onderwerp, criteria
-  const voorbeeldNaam = () => { const naam = tr('zoek.vbNaamWaarde'); setTekst(naam); zoek(1, { q: naam }); };
+  const voorbeeldNaam = () => { const naam = tr('zoek.vbNaamWaarde'); setTekst(naam); zoek({ q: naam }); };
   const voorbeeldThema = async () => {
     if (!tmdbKey) { meld(tr('zoek.needKey')); return; }
     const gevonden = await zoekOnderwerpen(tmdbKey, tr('zoek.vbThemaWaarde')).catch(() => []);
     if (!gevonden.length) return;
     const gekozen = gevonden.slice(0, 2);
     setTekst(''); setThemas(gekozen); setToonFilters(true);
-    zoek(1, { q: '', over: { keywordIds: gekozen.map((t) => t.id) } });
+    zoek({ q: '', over: { keywordIds: gekozen.map((t) => t.id) } });
   };
   const voorbeeldCriteria = () => {
     setTekst(''); setLang('ko'); setGenres([53]); setJaarVan(2000); setJaarTot(2009); setToonFilters(true);
-    zoek(1, { q: '', over: { lang: 'ko', genreIds: [53], yearFrom: 2000, yearTo: 2009 } });
+    zoek({ q: '', over: { lang: 'ko', genreIds: [53], yearFrom: 2000, yearTo: 2009 } });
   };
 
   // Onderwerpen zoeken: "rouw" vindt ook grief en mourning
@@ -247,9 +292,11 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
 
   const toggle = (setter, max) => (id) => setter((a) => (a.includes(id) ? a.filter((x) => x !== id) : (max ? [...a, id].slice(-max) : [...a, id])));
 
-  // Client-side: bij tekstzoek de criteria als zeef; overal match-score + bekend/verberg
-  let verborgenGezien = 0; // hoeveel al geziene films "Verberg al gezien" wegliet
-  const verwerk = (films) => {
+  // Client-side: bij tekstzoek de criteria als zeef; overal match-score + bekend/verberg.
+  // Geeft ook hoeveel "Verberg al gezien" en de minimumscore weglieten.
+  const verwerk = (films, { tekstZoek = !!res?.tekstZoek, filmografie = !!maker } = {}) => {
+    let verborgenGezien = 0;
+    let onderScore = 0;
     let list = films.map((r) => {
       // de scores die hier geladen zijn, of die de tool al kent (een geopende
       // filmpagina, Voor jou, je bibliotheek)
@@ -271,7 +318,7 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
       list = list.filter((r) => !r.gezien);
       verborgenGezien = voor - list.length;
     }
-    if (res?.tekstZoek) {
+    if (tekstZoek) {
       list = list.filter((r) => {
         if (genres.length && !genres.some((g) => (r.genre_ids || []).includes(g))) return false;
         if (excl.length && excl.some((g) => (r.genre_ids || []).includes(g))) return false;
@@ -286,13 +333,19 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
     }
     // Een minimumscore geldt voor de ShutterScore (TMDB bijgestuurd), niet
     // voor het kale TMDB-cijfer
-    if (minScore && !maker) list = list.filter((r) => (r.appScore ?? 0) >= minScore);
+    if (minScore && !filmografie) {
+      const voor = list.length;
+      list = list.filter((r) => (r.appScore ?? 0) >= minScore);
+      onderScore = voor - list.length;
+    }
     // je lijsten (watchlist, collectie); wat je al zag regelt "Verberg al gezien"
     if (hideKnown) list = list.filter((r) => !r.bekend || r.gezien);
-    return list;
+    return { lijst: list, verborgenGezien, onderScore };
   };
 
-  let lijst = maker ? verwerk(maker.films) : res ? verwerk(res.films) : [];
+  const verwerkt = maker ? verwerk(maker.films) : res ? verwerk(res.films) : { lijst: [], verborgenGezien: 0, onderScore: 0 };
+  let { lijst } = verwerkt;
+  const { verborgenGezien, onderScore } = verwerkt;
   let kleinAantal = 0;
   if (maker) {
     // Een filmografie: standaard de bekendste eerst; kortfilms, making-ofs en
@@ -333,12 +386,12 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
             placeholder={tr('zoek.placeholder')}
             value={tekst} aria-label={tr('zoek.searchLabel')} data-uitleg="zoek-veld"
             onChange={(e) => setTekst(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && zoek(1)}
+            onKeyDown={(e) => e.key === 'Enter' && zoek()}
           />
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: toonFilters ? 14 : 0, alignItems: 'center' }}>
-          <button className="btn primary" onClick={() => zoek(1)} disabled={loading}><Search size={15} /> {loading ? tr('zoek.searching') : tr('common.search')}</button>
+          <button className="btn primary" onClick={() => zoek()} disabled={loading}><Search size={15} /> {loading ? tr('zoek.searching') : tr('common.search')}</button>
           <button className="btn ghost" onClick={() => setToonFilters(!toonFilters)} aria-expanded={toonFilters} data-uitleg="zoek-filters-knop"><SlidersHorizontal size={14} /> {toonFilters ? tr('common.hideFilters') : tr('common.showFilters')}</button>
           <button className="btn ghost" onClick={wis}><X size={14} /> {tr('common.clear')}</button>
         </div>
@@ -468,8 +521,11 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
             ) : (
               <><strong style={{ color: 'var(--paper)' }}>{queryTekst()}</strong>{' \u00b7 '}{res.tekstZoek
                 ? (zeefTekst ? tr('zoek.resTekstZeef', { shown: lijst.length, total: res.films.length }) : tr('zoek.resCount', { count: lijst.length }))
-                : tr('zoek.resPage', { total: res.totalResults.toLocaleString(), page: page, pages: res.totalPages })}
-              {naEigenFilters && <>{' \u00b7 '}{tr('zoek.hierNaFilters', { shown: lijst.length, fetched: opgehaald })}</>}
+                : res.geladen >= res.totalPages
+                  ? tr('zoek.resTotaal', { count: res.totalResults, total: res.totalResults.toLocaleString() })
+                  : tr('zoek.resOpgehaald', { total: res.totalResults.toLocaleString(), fetched: opgehaald.toLocaleString() })}
+              {naEigenFilters && <>{' \u00b7 '}{tr('zoek.hierNaFilters', { shown: lijst.length, fetched: opgehaald.toLocaleString() })}</>}
+              {onderScore > 0 && <>{' \u00b7 '}{tr('zoek.onderScore', { count: onderScore, score: decimaal(minScore) })}</>}
               {nietBijTitel && <>{' \u00b7 '}{tr('zoek.nietBijTitel')}</>}</>
             )}
             {verborgenGezien > 0 && <span className="gezien-verborgen">{' \u00b7 '}{tr('zoek.gezienVerborgen', { count: verborgenGezien })}</span>}
@@ -510,14 +566,18 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
         if (hideKnown) actief.push(tr('zoek.fHide'));
         if (verborgenGezien > 0) actief.push(tr('zoek.fGezien'));
         const raw = res.totalResults || 0;
+        // Wat TMDB gaf, viel helemaal weg door de eigen filters van de tool
+        const eigen = [minScore ? tr('zoek.fScore') : null, hideKnown ? tr('zoek.fHide') : null, verborgenGezien > 0 ? tr('zoek.fGezien') : null].filter(Boolean);
         return (
           <div className="empty card">
             <p className="big">{tr('zoek.nothingFound')}</p>
             {res.tekstZoek && raw > 0 && actief.length
               ? <p>{tr('zoek.emptyTextFiltered', { count: raw, filters: actief.join(', ') })}</p>
-              : actief.length
-                ? <p>{tr('zoek.emptyFiltered', { filters: actief.join(', ') })}</p>
-                : <p>{tr('zoek.emptyRetry')}</p>}
+              : !res.tekstZoek && opgehaald > 0 && eigen.length
+                ? <p>{tr('zoek.emptyNaZeef', { fetched: opgehaald.toLocaleString(), filters: eigen.join(', ') })}</p>
+                : actief.length
+                  ? <p>{tr('zoek.emptyFiltered', { filters: actief.join(', ') })}</p>
+                  : <p>{tr('zoek.emptyRetry')}</p>}
             {actief.length > 0 && <button className="btn" style={{ marginTop: 12 }} onClick={wis}>{tr('zoek.clearFilters')}</button>}
           </div>
         );
@@ -574,9 +634,9 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
         </button>
       )}
 
-      {res && !res.tekstZoek && page < res.totalPages && lijst.length > 0 && (
-        <button className="btn" style={{ justifyContent: 'center', width: '100%', marginTop: 14 }} onClick={() => zoek(page + 1)} disabled={loading}>
-          <RefreshCw size={14} /> {loading ? tr('common.loading') : tr('zoek.nextPage', { page: page + 1, total: res.totalPages })}
+      {res && !maker && !res.tekstZoek && res.geladen < res.totalPages && (
+        <button className="btn" style={{ justifyContent: 'center', width: '100%', marginTop: 14 }} onClick={meer} disabled={loading}>
+          <RefreshCw size={14} /> {loading ? tr('common.loading') : tr('zoek.meerLaden')}
         </button>
       )}
     </div>

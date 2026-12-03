@@ -593,6 +593,60 @@ describe('Zoeken: een naam, een filmografie, onderwerpen en eerlijke aantallen',
     fireEvent.click(screen.getByText('Zoek'));
     expect(await screen.findByText('Sterk')).toBeTruthy();
     expect(document.body.textContent).toContain('hier 1 van de 3 na je eigen filters');
+    expect(document.body.textContent).toContain('2 onder de 7,5');
+  });
+
+  it('zeeft de minimumscore een pagina bijna leeg, dan haalt hij meteen verder: alles op één lijst', async () => {
+    // Horror 2024-2026, 7+: vijf TMDB-pagina's van twintig, per pagina één sterke
+    const pagina = (p) => Array.from({ length: 20 }, (_, i) => film(70000 + p * 100 + i, i === 0 ? `Sterk ${p}` : `Zwak ${p}-${i}`, { vote_average: i === 0 ? 8.4 : 6.6 }));
+    const urls = [];
+    global.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/discover/movie')) {
+        urls.push(u);
+        const p = +new URL(u).searchParams.get('page');
+        return json({ total_pages: 5, total_results: 100, results: pagina(p) });
+      }
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken({ filters: true });
+    fireEvent.change(screen.getByLabelText('Minimale score'), { target: { value: '7' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    expect(await screen.findByText('Sterk 5')).toBeTruthy();
+    // alle vijf pagina's in één keer, de vijf sterke onder elkaar
+    expect(urls.map((u) => new URL(u).searchParams.get('page')).sort()).toEqual(['1', '2', '3', '4', '5']);
+    expect([...document.querySelectorAll('.rec h2')].map((h) => h.textContent)).toEqual(['Sterk 1', 'Sterk 2', 'Sterk 3', 'Sterk 4', 'Sterk 5']);
+    expect(document.body.textContent).toContain('100 resultaten');
+    expect(document.body.textContent).toContain('hier 5 van de 100 na je eigen filters');
+    expect(document.body.textContent).toContain('95 onder de 7');
+    // niets meer op te halen: geen knop, en geen lege laatste pagina
+    expect(screen.queryByText('Meer laden')).toBeNull();
+  });
+
+  it('blijft er na het zeven niets over, dan zegt hij waarom en kun je verder laden', async () => {
+    let p = 0;
+    global.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/discover/movie')) {
+        p = +new URL(u).searchParams.get('page');
+        return json({ total_pages: 30, total_results: 600, results: Array.from({ length: 20 }, (_, i) => film(70000 + p * 100 + i, `Zwak ${p}-${i}`, { vote_average: 6.6 })) });
+      }
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken({ filters: true });
+    fireEvent.change(screen.getByLabelText('Minimale score'), { target: { value: '7' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    // per keer hooguit tien pagina's
+    expect(await screen.findByText(/Van de 200 opgehaalde films blijft na je eigen filters \(score\) niets over/)).toBeTruthy();
+    expect(p).toBe(10);
+    expect(document.body.textContent).toContain('600 resultaten, de eerste 200 opgehaald');
+    fireEvent.click(screen.getByText('Meer laden'));
+    await screen.findByText(/Van de 400 opgehaalde films/);
+    expect(p).toBe(20);
   });
 
   it('"rouw" vindt grief en mourning, "een kraak" heist', async () => {
