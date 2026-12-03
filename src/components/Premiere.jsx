@@ -65,7 +65,7 @@ export default function Premiere({ app, onKlaar }) {
     );
   }
 
-  const klok = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(aanvangTijd(nu));
+  const klok = new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' }).format(aanvangTijd(nu));
   const balken = streepjes(`${NAAM.toUpperCase()} ${PREMIERE_VERSIE}`, 120);
   const velden = [
     { k: tr('kaartje.aanvang'), v: klok },

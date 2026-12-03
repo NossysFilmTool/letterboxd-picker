@@ -4,6 +4,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { MOODS, moodTest, pickWinner, appScore } from '../lib/pick.js';
 import { filterPot, metStandaard, afwijkend } from '../lib/avondFilters.js';
 import { aanvangTijd } from '../lib/kaartje.js';
+import { avondAanvang } from '../lib/foryou.js';
 import { inDeDoos } from '../lib/kaartjesdoos.js';
 import { leesOpslag, useLS } from '../lib/storage.js';
 import { netBinnen } from '../lib/aanbod.js';
@@ -321,7 +322,7 @@ export default function Pick({ app }) {
   const hoofd = keuze
     ? (
       <>
-        <Hoofdfilm keuze={keuze} aanvang={aanvangTijd(nu)} onKaartje={pakHoofdfilm} onAnder={anderHoofdfilm} bezig={phase !== 'idle'}
+        <Hoofdfilm keuze={keuze} aanvang={avondAanvang(nu) || aanvangTijd(nu)} onKaartje={pakHoofdfilm} onAnder={anderHoofdfilm} bezig={phase !== 'idle'}
           voorfilm={voorfilm} voorfilmOpen={voorfilmOpen} onVoorfilm={() => setVoorfilmOpen((o) => !o)} />
         {voorfilm && voorfilmOpen && (
           <div className="voorfilm-kaart">

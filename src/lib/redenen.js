@@ -41,12 +41,24 @@ export function kortReden(r, rij, tr, gebruikt = null) {
   // De minst genoemde favoriet eerst; bij gelijkspel de volgorde van de film
   const seed = [...seeds].sort((a, b) => keer(a) - keer(b))[0];
   const thema = rij?.type !== 'thema' ? themaNamen([...(r.gedeeldeThemas || []), ...(r.viaTheme || [])], 1)[0] : null;
-  if (seed && (keer(seed) < ZELFDE_MAX || !thema)) {
+  // In "Omdat je X hoog waardeerde" botst "Lijkt op Y" met de kop: daar gaat
+  // een thema voor, en heet een andere favoriet "Lijkt ook op Y"
+  const inSeedRij = rij?.type === 'seed';
+  if (seed && !inSeedRij && (keer(seed) < ZELFDE_MAX || !thema)) {
     gebruikt?.set(seed, keer(seed) + 1);
     return tr('verken.kortLijktOp', { name: seed });
   }
   if (thema) return tr('verken.kortOver', { thema });
-  // Een andere maker, als de rij die zelf niet al noemt
-  if (r.maker && !(rij?.type === 'maker' && rij.naam === r.maker.naam)) return tr(`verken.kortMaker${hoofdletter(r.maker.rol)}`, { name: r.maker.naam });
+  if (seed && inSeedRij && keer(seed) < ZELFDE_MAX) {
+    gebruikt?.set(seed, keer(seed) + 1);
+    return tr('verken.kortLijktOokOp', { name: seed });
+  }
+  // Een andere maker, als de rij die zelf niet al noemt, en niet onder elke
+  // tegel ("Muziek: Joe Hisaishi" in heel "Meer van Hayao Miyazaki")
+  const makerSleutel = r.maker ? `maker:${r.maker.naam}` : null;
+  if (r.maker && !(rij?.type === 'maker' && rij.naam === r.maker.naam) && keer(makerSleutel) < ZELFDE_MAX) {
+    gebruikt?.set(makerSleutel, keer(makerSleutel) + 1);
+    return tr(`verken.kortMaker${hoofdletter(r.maker.rol)}`, { name: r.maker.naam });
+  }
   return null;
 }

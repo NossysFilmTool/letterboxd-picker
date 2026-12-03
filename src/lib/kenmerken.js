@@ -11,7 +11,10 @@ export const KENMERKEN = [
   'aanbevolen', 'vergelijkbaar', 'oeuvre', 'watchlist', 'profiel', 'themaJacht',
   'anti', 'nietEngels', 'favorieten',
 ];
-export const KENMERKEN_SLEUTEL = KENMERKEN.join(',');
+// Met een versie erbij: 'genre' en 'tijdperk' meten sinds v2 je voorkeur
+// (hoger dan je gemiddelde film) in plaats van hoe vaak je iets kijkt; een
+// model dat op de oude getallen leerde, wordt opnieuw geleerd
+export const KENMERKEN_SLEUTEL = `v2:${KENMERKEN.join(',')}`;
 
 // Wat de vaste weging (rows.js: 10% sterkte, 90% match) per kenmerk doet,
 // als vertrekpunt: met weinig gegevens blijft het model daar dichtbij.

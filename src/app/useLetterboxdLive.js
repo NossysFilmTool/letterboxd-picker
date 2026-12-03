@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLS, leesOpslag } from '../lib/storage.js';
 import { haalDagboek, voegDagboekSamen, volgendeLbCheck, LB_MIN_TUSSEN } from '../lib/lbLive.js';
 import { verzamelVoorbeelden, leerEnToets } from '../lib/model.js';
+import { modelGeldig } from '../lib/kenmerken.js';
 import { getRegion } from '../lib/tmdb.js';
 import { logFout } from '../lib/foutlog.js';
 
@@ -18,6 +19,14 @@ export function useLetterboxdLive({ settings, bieb, kaartjes }) {
   const [lbBezig, setLbBezig] = useState(false);
   const lbBezigRef = useRef(false); // ook binnen dezelfde render: nooit twee tegelijk
   const [herleren, setHerleren] = useState(false);
+  // Een model dat op oudere kenmerken leerde, telt niet mee (modelGeldig);
+  // leer het één keer per bezoek opnieuw, op de achtergrond
+  const oudModelRef = useRef(false);
+  useEffect(() => {
+    if (oudModelRef.current || !metaReady || !smaakModel?.w || modelGeldig(smaakModel)) return;
+    oudModelRef.current = true;
+    setHerleren(true);
+  }, [metaReady, smaakModel]);
 
   const syncLetterboxd = async (naam = settings.lbNaam) => {
     if (!naam || lbBezigRef.current) return;

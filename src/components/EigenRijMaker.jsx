@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search, X, Plus, ArrowUp, ArrowDown, Trash2, Wand2 } from 'lucide-react';
-import { GENRES, genreLabel, searchMovies, searchPersons, searchKeywords } from '../lib/tmdb.js';
+import { GENRES, genreLabel, searchMovies, searchPersons, zoekOnderwerpen } from '../lib/tmdb.js';
+import { themaNaam, onderwerpLabel } from '../lib/trefwoorden.js';
 import { normaliseer, isBruikbaar, autoNaam, LANDEN } from '../lib/eigenrijen.js';
 import { useT } from '../lib/i18n.js';
 
@@ -39,7 +40,8 @@ export default function EigenRijMaker({
   };
   const zoekThema = async () => {
     if (!tmdbKey || !themaTekst.trim()) return;
-    try { setThemaRes(await searchKeywords(tmdbKey, themaTekst.trim())); } catch { setThemaRes([]); }
+    // ook in het Nederlands: "rouw" vindt grief (lib/trefwoorden.js)
+    try { setThemaRes(await zoekOnderwerpen(tmdbKey, themaTekst.trim())); } catch { setThemaRes([]); }
   };
   const wisselGenre = (id) => zet('genres', b.genres.includes(id) ? b.genres.filter((g) => g !== id) : [...b.genres, id].slice(-3));
 
@@ -118,7 +120,7 @@ export default function EigenRijMaker({
             <div className="eigen-chips" style={{ marginBottom: 8 }}>
               {b.themas.map((t) => (
                 <span key={t.id} className="chip on-b">
-                  {t.name}
+                  {themaNaam(t.name) || t.name}
                   <button type="button" aria-label={tr('zoek.wis')} onClick={() => zet('themas', b.themas.filter((x) => x.id !== t.id))} style={{ background: 'none', border: 'none', color: 'inherit', padding: 0, display: 'inline-flex' }}><X size={13} /></button>
                 </span>
               ))}
@@ -132,7 +134,7 @@ export default function EigenRijMaker({
           {themaRes.length > 0 && (
             <div className="eigen-chips" style={{ marginTop: 8 }}>
               {themaRes.map((t) => (
-                <button key={t.id} type="button" className="chip" onClick={() => { if (!b.themas.some((x) => x.id === t.id)) zet('themas', [...b.themas, t].slice(-3)); setThemaRes([]); setThemaTekst(''); }}>{t.name}</button>
+                <button key={t.id} type="button" className="chip" onClick={() => { if (!b.themas.some((x) => x.id === t.id)) zet('themas', [...b.themas, t].slice(-3)); setThemaRes([]); setThemaTekst(''); }}>{onderwerpLabel(t.name)}</button>
               ))}
             </div>
           )}

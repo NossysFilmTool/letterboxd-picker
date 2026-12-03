@@ -17,6 +17,13 @@ export const bakVan = (votes) => {
   return i;
 };
 
+// Een verborgen parel: weinig stemmen voor zijn leeftijd. Oudere films
+// verzamelden op TMDB veel minder stemmen (Late Spring ~700, Amarcord ~1.500,
+// tegen tienduizenden voor een bekende nieuwe film); daar ligt de grens lager.
+// Zonder jaar: het midden.
+export const parelGrens = (year) => (!year ? 800 : year < 1980 ? 300 : year < 2000 ? 500 : year < 2015 ? 900 : 1200);
+export const isVerborgen = (votes, year) => votes != null && votes <= parelGrens(year);
+
 // De mix van je favorieten (minstens tien met een aantal stemmen), anders null
 export function doelVerdeling(votesLijst) {
   const v = (votesLijst || []).filter((x) => x > 0);

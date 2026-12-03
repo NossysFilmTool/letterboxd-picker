@@ -3,6 +3,7 @@ import { X, Clapperboard } from 'lucide-react';
 import { IMG, plotVan } from '../lib/tmdb.js';
 import { useT } from '../lib/i18n.js';
 import { hoofdreden } from '../lib/redenen.js';
+import { avondAanvang } from '../lib/foryou.js';
 import { useFilmkleur } from '../lib/filmkleur.js';
 import Sterren from './Sterren.jsx';
 
@@ -18,9 +19,13 @@ export default function Vanavond({ keuze, detail, seededOnRatings, onOpen, onSho
   useEffect(() => { setSterrenOpen(false); }, [r.id]);
   const kleur = useFilmkleur(r.poster);
   const runtime = detail?.runtime || r.runtime;
-  const klaar = runtime
-    ? new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(Date.now() + runtime * 60000))
-    : null;
+  // Overdag rekent Vanavond met een avond vanaf acht uur (avondRuimte): dan
+  // noemt hij de eindtijd vanaf acht, niet "klaar om 15:31". Engels als 21:45.
+  const nu = new Date();
+  const overdag = !!avondAanvang(nu);
+  const start = avondAanvang(nu) || nu;
+  const klok = (d) => new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' }).format(d);
+  const klaar = runtime ? klok(new Date(start.getTime() + runtime * 60000)) : null;
   const plot = plotVan(detail) || r.plot;
   const regisseur = detail?.director || r.director;
   const backdrop = detail?.backdrop || r.backdrop || null;
@@ -45,7 +50,7 @@ export default function Vanavond({ keuze, detail, seededOnRatings, onOpen, onSho
           <p className="vmeta">
             {r.year ? <span>{r.year}</span> : null}
             {runtime ? <span>{runtime} min</span> : null}
-            {klaar ? <span>{past ? tr('verken.vanavondKlaar', { t: klaar }) : tr('verken.vanavondLaatKort', { t: klaar })}</span> : null}
+            {klaar ? <span>{overdag ? tr('verken.vanavondVanafAcht', { start: klok(start), t: klaar }) : past ? tr('verken.vanavondKlaar', { t: klaar }) : tr('verken.vanavondLaatKort', { t: klaar })}</span> : null}
             {regisseur ? <span>{regisseur}</span> : null}
           </p>
         </div>

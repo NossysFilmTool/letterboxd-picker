@@ -190,8 +190,9 @@ describe('zuinig met de servers', () => {
     render(<App />);
     fireEvent.click(screen.getAllByLabelText('Programma')[0]);
     fireEvent.click(await screen.findByLabelText('Open Stevige Film 901', {}, { timeout: 4000 }));
-    // de pagina: de TMDB-details vers, de scores uit wat Voor jou bewaarde
-    expect(await screen.findByText('Van buiten je lijst', {}, { timeout: 4000 })).toBeTruthy();
+    // de pagina: de TMDB-details vers (met waarom hij is aangeraden), de
+    // scores uit wat Voor jou bewaarde
+    expect(await screen.findByText(/hoog waardeerde$/, { selector: '.wcontext, .eyebrow' }, { timeout: 4000 })).toBeTruthy();
     await waitFor(() => expect(document.body.textContent).toContain('88%'), { timeout: 4000 });
     expect(document.body.textContent).toContain('7,1');
     expect(omdb()).toBe(0);

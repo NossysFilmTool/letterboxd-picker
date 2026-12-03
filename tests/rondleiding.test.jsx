@@ -749,7 +749,7 @@ describe('de rondleiding: het programma', () => {
       titel = await screen.findByRole('dialog', { name: 'Verberg al gezien' });
       rVolgende(titel);
       titel = await screen.findByRole('dialog', { name: 'De resultaten' });
-      expect(titel.textContent).toContain('Verberg wat ik al ken');
+      expect(titel.textContent).toContain('Verberg wat op je lijsten staat');
       rVolgende(titel, 'Klaar');
       await screen.findByRole('dialog', { name: `Dat was ${PROGRAMMA}` });
       expect(screen.getByText('Zoekfilm')).toBeTruthy();

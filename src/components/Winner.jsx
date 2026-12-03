@@ -45,7 +45,7 @@ export default function Winner({ film, meta, context, seen, onToggleSeen, onSimi
   const lbUrl = film.uri || (tmdbId ? `https://letterboxd.com/tmdb/${tmdbId}` : null);
 
   const eindtijd = meta?.runtime
-    ? new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(Date.now() + meta.runtime * 60000))
+    ? new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(Date.now() + meta.runtime * 60000))
     : null;
   // De hoofdknop: op je shortlist (ontdekken), anders de trailer
   const shortlistHoofd = !!onShortlist && !inShortlist;

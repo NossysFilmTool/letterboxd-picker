@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, X, Eye, ArrowLeft, Clapperboard, SkipForward } from 'lucide-react';
-import { IMG } from '../lib/tmdb.js';
+import { IMG, fetchVertaling } from '../lib/tmdb.js';
 import { useT } from '../lib/i18n.js';
 import { fmtScore, bronCijfer } from '../lib/pick.js';
 import { hoofdreden } from '../lib/redenen.js';
@@ -12,8 +12,8 @@ import Sterren from './Sterren.jsx';
 // vanzelf door omdat beoordeelde films uit de kandidaten verdwijnen.
 const VEEG = 90; // pixels slepen voor een keuze
 
-export default function SnelBeoordelen({ kandidaten, seededOnRatings, onWil, onNiet, onGezien, onSluit }) {
-  const { t: tr } = useT();
+export default function SnelBeoordelen({ kandidaten, seededOnRatings, onWil, onNiet, onGezien, onSluit, tmdbKey = null }) {
+  const { t: tr, lang } = useT();
   const [overgeslagen, setOvergeslagen] = useState(() => new Set());
   const [gedaan, setGedaan] = useState(0);
   const [sterrenOpen, setSterrenOpen] = useState(false);
@@ -22,6 +22,22 @@ export default function SnelBeoordelen({ kandidaten, seededOnRatings, onWil, onN
   const film = kandidaten.find((f) => !overgeslagen.has(f.id));
   // het cijfer van de bron, niet het bijgestuurde waarmee Voor jou rekent
   const cijfer = bronCijfer(film);
+  // Het verhaal in het Nederlands: de kandidaten dragen alleen TMDB's Engelse
+  // tekst, dus de vertaling van de film die je ziet halen we erbij. Zonder
+  // vertaling blijft het Engels staan.
+  const [nlPlots, setNlPlots] = useState({});
+  const filmId = film?.id;
+  useEffect(() => {
+    if (lang !== 'nl' || !tmdbKey || filmId == null || film?.plotNl !== undefined || filmId in nlPlots) return;
+    let weg = false;
+    fetchVertaling(filmId, tmdbKey)
+      .then((v) => { if (!weg) setNlPlots((p) => ({ ...p, [filmId]: v.plotNl })); })
+      .catch(() => { if (!weg) setNlPlots((p) => ({ ...p, [filmId]: null })); });
+    return () => { weg = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filmId, lang, tmdbKey]);
+  const plot = !film ? '' : lang !== 'nl' ? film.plot
+    : film.plotNl || nlPlots[filmId] || (filmId in nlPlots || !tmdbKey || film.plotNl === null ? film.plot : '');
 
   const kies = (soort) => {
     if (!film) return;
@@ -94,7 +110,7 @@ export default function SnelBeoordelen({ kandidaten, seededOnRatings, onWil, onN
                 {film.flat?.length ? <span>{tr('winner.nowOn', { p: film.flat.slice(0, 2).join(', ') })}</span> : null}
               </p>
               <p className="why">{hoofdreden(film, tr, seededOnRatings)}</p>
-              {film.plot && <p className="snel-plot">{film.plot}</p>}
+              {plot && <p className="snel-plot">{plot}</p>}
             </div>
           </div>
           {sterrenOpen ? (

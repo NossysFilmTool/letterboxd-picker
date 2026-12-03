@@ -3,7 +3,8 @@ import { useT, decimaal } from '../lib/i18n.js';
 import { lbLink, jwLink } from '../lib/links.js';
 import ImdbA from '../components/ImdbA.jsx';
 import { Search, Clapperboard, Plus, X, RefreshCw, SlidersHorizontal } from 'lucide-react';
-import { IMG, GENRES, genreLabelById, genreLabel, discover, searchMovies, searchPersons, personFilms } from '../lib/tmdb.js';
+import { IMG, GENRES, genreLabelById, genreLabel, discover, searchMovies, searchPersons, personFilms, zoekOnderwerpen } from '../lib/tmdb.js';
+import { themaNaam, onderwerpLabel } from '../lib/trefwoorden.js';
 import { matchScore } from '../lib/taste.js';
 import { fmtScore, aantalBronnen } from '../lib/pick.js';
 import { beoordeelCijfer, NEUTRAAL_CIJFER } from '../lib/opgeblazen.js';
@@ -20,6 +21,9 @@ const DECADE_PRESETS = [[2020, 2029, "'20"], [2010, 2019, "'10"], [2000, 2009, "
 const LANG_CODES = ['en', 'nl', 'ar', 'bn', 'bs', 'bg', 'ca', 'zh', 'cn', 'da', 'de', 'et', 'fi', 'fr', 'ka', 'el', 'he', 'hi', 'hu', 'ga', 'is', 'id', 'it', 'ja', 'ko', 'hr', 'lv', 'lt', 'ml', 'no', 'fa', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl', 'es', 'ta', 'te', 'th', 'cs', 'tr', 'uk', 'vi', 'sv'];
 
 const SORTS = [['vote_average.desc', 'bestScore'], ['popularity.desc', 'popular'], ['primary_release_date.desc', 'newest'], ['primary_release_date.asc', 'oldest']];
+// Beste match: TMDB levert de sterke films (zoals bij Beste score), de tool
+// zet ze op jouw matchpercentage
+const OP_MATCH = 'match';
 // Beste score: niet het kale TMDB-gemiddelde (daar staan films met een
 // handvol stemmen en opgeblazen cijfers bovenaan), maar de ShutterScore met
 // TMDB bijgestuurd (lib/bijsturen.js). TMDB levert de kandidaten op zijn
@@ -27,7 +31,13 @@ const SORTS = [['vote_average.desc', 'bestScore'], ['popularity.desc', 'popular'
 // pagina's tegelijk van en zet ze op volgorde.
 const OP_SCORE = 'vote_average.desc';
 const ZOEK_SCORE = { minStemmen: 100, paginas: 3, ruimte: 0.5 };
-const RUNTIMES = [['', 'anyDuration'], [60, 'runtime60'], [90, 'runtime90'], [120, 'runtime120']];
+// Speelduur: een minimum (60+) of een maximum ('max105' is kort, zoals in Voor jou)
+const RUNTIMES = [['', 'anyDuration'], ['max90', 'runtimeMax90'], ['max105', 'runtimeKort'], ['max120', 'runtimeMax120'], [60, 'runtime60'], [90, 'runtime90'], [120, 'runtime120']];
+const maxDuur = (r) => (typeof r === 'string' && r.startsWith('max') ? +r.slice(3) : null);
+// Zonder hoofdletters, accenten en leestekens: "wong kar wai" is Wong Kar-wai
+const plat = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// In een filmografie: kortfilms, making-ofs en wat bijna niemand zag, ingeklapt
+const isKlein = (f) => !!f.zelf || (f.votes ?? 0) < 25;
 // Snelkoppelingen voor de stemmen-band; vullen simpelweg de twee invulvelden
 // Geijkt op TMDB, waar veel minder gestemd wordt dan op IMDb: Inception ~40k
 // is zowat het plafond, Shawshank 31k, Blade Runner 15k, Nomadland/Eraserhead
@@ -39,7 +49,7 @@ const FAME_PRESETS = [
   ['breed', 'breed', 10000, ''],
 ];
 
-export default function Zoekmachine({ app, taste, openDetail, bekendeScores, addToShortlist, shortIds, ownIdsAll, ownKeysAll, seenIds, isGezien, isBekend, verbergGezien = false, onBewaarRij }) {
+export default function Zoekmachine({ app, taste, openDetail, bekendeScores, addToShortlist, shortIds, ownIdsAll, ownKeysAll, seenIds, isGezien, isBekend, verbergGezien = false, onBewaarRij, mijnDiensten = [], providerIdsVoor = () => [] }) {
   const { t: tr, lang: uiLang } = useT();
   // Taalnamen in de UI-taal via de browser (Intl); geen woordenboek nodig.
   // TMDB's eigen 'cn' (Kantonees) kent Intl als 'yue'; een code die Intl niet
@@ -69,6 +79,15 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
   const [runtime, setRuntime] = useState('');
   const [sortBy, setSortBy] = useState('popularity.desc');
   const [hideKnown, setHideKnown] = useState(false);
+  // Streaming: '' (maakt niet uit), '*' (een abonnement in jouw regio), '~mijn' of een dienst
+  const [stream, setStream] = useState('');
+  // Onderwerpen (TMDB-trefwoorden), ook in het Nederlands te zoeken
+  const [themas, setThemas] = useState([]);
+  const [themaTekst, setThemaTekst] = useState('');
+  const [themaRes, setThemaRes] = useState(null);
+  // Een filmografie: bekendste eerst, kleine titels ingeklapt
+  const [makerSort, setMakerSort] = useState('bekend');
+  const [toonKlein, setToonKlein] = useState(false);
   // Filters standaard ingeklapt: eerst zoeken, dan pas verfijnen
   const [toonFilters, setToonFilters] = useState(false);
 
@@ -98,21 +117,32 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
     setScoresLaden(false);
   };
 
+  // Welke diensten de streamingfilter kent: jouw diensten alleen als hun
+  // TMDB-nummer bekend is (Voor jou haalt de lijst op)
+  const mijnIds = providerIdsVoor('~mijn');
+  const losseDiensten = mijnDiensten.filter((n) => providerIdsVoor(n).length);
+  const opScore = sortBy === OP_SCORE || sortBy === OP_MATCH;
   const criteria = () => {
+    const max = maxDuur(runtime);
     return {
       // TMDB zeeft ruimer: bijgestuurd kan een cijfer een halve punt hoger
       // uitvallen (oude drama's, documentaires); de tool zeeft daarna op de
       // ShutterScore zelf
       minScore: minScore ? minScore - ZOEK_SCORE.ruimte : undefined,
-      minVotes: minVotes !== '' ? +minVotes : sortBy === OP_SCORE ? ZOEK_SCORE.minStemmen : undefined,
+      minVotes: minVotes !== '' ? +minVotes : opScore ? ZOEK_SCORE.minStemmen : undefined,
       maxVotes: maxVotes !== '' ? +maxVotes : undefined,
       genreIds: genres,
       excludeGenreIds: excl,
+      keywordIds: themas.map((t) => t.id),
       yearFrom: jaarVan !== '' ? +jaarVan : undefined,
       yearTo: jaarTot !== '' ? +jaarTot : undefined,
       lang,
-      minRuntime: runtime || undefined,
-      sortBy,
+      // een maximum: kort, maar geen kortfilm
+      minRuntime: max ? 60 : runtime || undefined,
+      maxRuntime: max || undefined,
+      providerIds: stream && stream !== '*' ? providerIdsVoor(stream) : undefined,
+      opStreaming: stream === '*',
+      sortBy: sortBy === OP_MATCH ? OP_SCORE : sortBy,
     };
   };
 
@@ -129,30 +159,40 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
       const b = maxVotes !== '' ? (+maxVotes).toLocaleString('nl-NL') : '∞';
       d.push(tr('zoek.qVotesRange', { a, b }));
     }
+    if (themas.length) d.push(tr('zoek.qOver', { themas: [...new Set(themas.map((t) => themaNaam(t.name) || t.name))].join(tr('taste.and')) }));
     if (minScore) d.push(`${decimaal(minScore)}+`);
-    if (runtime) d.push(`${runtime}+ min`);
+    if (runtime) d.push(maxDuur(runtime) ? tr('zoek.qTot', { n: maxDuur(runtime) }) : `${runtime}+ min`);
+    if (stream) d.push(stream === '*' ? tr('zoek.streamElke') : stream === '~mijn' ? tr('zoek.streamMijn') : stream);
     return d.length ? d.join(' · ') : tr('zoek.qAll');
   };
 
-  const zoek = async (targetPage = 1) => {
+  // q en over: een voorbeeldzoekopdracht geeft zijn eigen tekst en criteria
+  // mee (de nieuwe stand is er pas bij de volgende render)
+  const zoek = async (targetPage = 1, { q = tekst.trim(), over = {} } = {}) => {
     if (!tmdbKey) { meld(tr('zoek.needKey')); return; }
     setLoading(true);
     setMaker(null);
     try {
-      if (tekst.trim()) {
-        // TMDB kan tekst + filters niet combineren: tekst → search, criteria als zeef
+      if (q) {
+        // TMDB kan tekst + filters niet combineren: tekst → search, criteria
+        // als zeef. Met filters zeeft de tool uit honderd titels, niet twaalf.
+        const zeef = genres.length || excl.length || jaarVan !== '' || jaarTot !== '' || lang !== 'alle' || minVotes !== '' || maxVotes !== '';
         const [films, ppl] = await Promise.all([
-          searchMovies(tmdbKey, tekst.trim()),
-          targetPage === 1 ? searchPersons(tmdbKey, tekst.trim()) : Promise.resolve(personen),
+          searchMovies(tmdbKey, q, { paginas: zeef ? 5 : 1 }),
+          searchPersons(tmdbKey, q),
         ]);
-        setRes({ films, totalResults: films.length, totalPages: 1, tekstZoek: true });
+        setRes({ films, totalResults: films.length, totalPages: 1, tekstZoek: true, term: q });
         setPersonen(ppl);
         setPage(1);
+        // Een naam: meteen de filmografie (de titels blijven een tik verder),
+        // tenzij er ook een film precies zo heet
+        const persoon = ppl.find((p) => plat(p.name) === plat(q));
+        if (persoon && !films.some((f) => plat(f.title) === plat(q))) await openMaker(persoon);
       } else {
-        // Op score: een paar TMDB-pagina's tegelijk, zodat het bijsturen iets
-        // te ordenen heeft
-        const per = sortBy === OP_SCORE ? ZOEK_SCORE.paginas : 1;
-        const delen = await Promise.all(Array.from({ length: per }, (_, i) => discover(tmdbKey, { ...criteria(), page: (targetPage - 1) * per + 1 + i })
+        // Op score of match: een paar TMDB-pagina's tegelijk, zodat het
+        // bijsturen en de match iets te ordenen hebben
+        const per = opScore ? ZOEK_SCORE.paginas : 1;
+        const delen = await Promise.all(Array.from({ length: per }, (_, i) => discover(tmdbKey, { ...criteria(), ...over, page: (targetPage - 1) * per + 1 + i })
           .catch((e) => (i === 0 ? Promise.reject(e) : null))));
         const gezienId = new Set();
         const films = delen.flatMap((d) => d?.results || []).filter((r) => !gezienId.has(r.id) && gezienId.add(r.id));
@@ -164,23 +204,46 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
     setLoading(false);
   };
 
+  // De titels en de andere namen blijven staan: één tik terug
   const openMaker = async (p) => {
     setLoading(true);
     try {
       const films = await personFilms(tmdbKey, p.id);
       setMaker({ id: p.id, naam: p.name, dept: p.dept, films });
-      setRes(null); setPersonen([]);
+      setMakerSort('bekend'); setToonKlein(false);
     } catch (e) { meld(tr('zoek.filmografieMislukt', { msg: e.message }), { soort: 'fout' }); }
     setLoading(false);
   };
 
+  // Voorbeelden op een lege zoekpagina: een naam, een onderwerp, criteria
+  const voorbeeldNaam = () => { const naam = tr('zoek.vbNaamWaarde'); setTekst(naam); zoek(1, { q: naam }); };
+  const voorbeeldThema = async () => {
+    if (!tmdbKey) { meld(tr('zoek.needKey')); return; }
+    const gevonden = await zoekOnderwerpen(tmdbKey, tr('zoek.vbThemaWaarde')).catch(() => []);
+    if (!gevonden.length) return;
+    const gekozen = gevonden.slice(0, 2);
+    setTekst(''); setThemas(gekozen); setToonFilters(true);
+    zoek(1, { q: '', over: { keywordIds: gekozen.map((t) => t.id) } });
+  };
+  const voorbeeldCriteria = () => {
+    setTekst(''); setLang('ko'); setGenres([53]); setJaarVan(2000); setJaarTot(2009); setToonFilters(true);
+    zoek(1, { q: '', over: { lang: 'ko', genreIds: [53], yearFrom: 2000, yearTo: 2009 } });
+  };
+
+  // Onderwerpen zoeken: "rouw" vindt ook grief en mourning
+  const zoekThema = async () => {
+    if (!tmdbKey || !themaTekst.trim()) return;
+    try { setThemaRes(await zoekOnderwerpen(tmdbKey, themaTekst.trim())); } catch { setThemaRes([]); }
+  };
+  const kiesThema = (t) => { setThemas((a) => (a.some((x) => x.id === t.id) ? a : [...a, t].slice(-3))); setThemaRes(null); setThemaTekst(''); };
+
   // Deze zoekopdracht (of filmografie) bewaren als eigen rij in Voor jou
   const bewaarAlsRij = () => {
     if (maker) onBewaarRij({ basis: 'maker', maker: { id: maker.id, naam: maker.naam, rol: maker.dept === 'Acting' ? 'cast' : 'regie' } });
-    else onBewaarRij({ basis: 'criteria', genres, jaarVan, jaarTot, taal: lang === 'alle' ? '' : lang, minScore, minVotes, maxVotes });
+    else onBewaarRij({ basis: 'criteria', genres, themas, jaarVan, jaarTot, taal: lang === 'alle' ? '' : lang, minScore, minVotes, maxVotes, kort: runtime === 'max105', dienst: stream });
   };
 
-  const wis = () => { setTekst(''); setGenres([]); setExcl([]); setJaarVan(''); setJaarTot(''); setLang('alle'); setMinVotes(''); setMaxVotes(''); setMinScore(0); setRuntime(''); setSortBy('popularity.desc'); setRes(null); setMaker(null); setPersonen([]); };
+  const wis = () => { setTekst(''); setGenres([]); setExcl([]); setJaarVan(''); setJaarTot(''); setLang('alle'); setMinVotes(''); setMaxVotes(''); setMinScore(0); setRuntime(''); setSortBy('popularity.desc'); setStream(''); setThemas([]); setThemaRes(null); setRes(null); setMaker(null); setPersonen([]); };
 
   const toggle = (setter, max) => (id) => setter((a) => (a.includes(id) ? a.filter((x) => x !== id) : (max ? [...a, id].slice(-max) : [...a, id])));
 
@@ -224,17 +287,40 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
     // Een minimumscore geldt voor de ShutterScore (TMDB bijgestuurd), niet
     // voor het kale TMDB-cijfer
     if (minScore && !maker) list = list.filter((r) => (r.appScore ?? 0) >= minScore);
-    if (hideKnown) list = list.filter((r) => !r.bekend);
+    // je lijsten (watchlist, collectie); wat je al zag regelt "Verberg al gezien"
+    if (hideKnown) list = list.filter((r) => !r.bekend || r.gezien);
     return list;
   };
 
   let lijst = maker ? verwerk(maker.films) : res ? verwerk(res.films) : [];
-  // Op score: een onzeker cijfer zonder IMDb krijgt geen voorsprong (zoals
-  // in Voor jou), dus achter de zekere; laad je de scores, dan schuift hij op
-  if (sortBy === OP_SCORE && !maker) {
+  let kleinAantal = 0;
+  if (maker) {
+    // Een filmografie: standaard de bekendste eerst; kortfilms, making-ofs en
+    // wat bijna niemand zag ingeklapt (tenzij er niets anders is)
+    const volgorde = {
+      bekend: (a, b) => (b.votes || 0) - (a.votes || 0),
+      nieuw: (a, b) => (b.year || 0) - (a.year || 0),
+      oud: (a, b) => (a.year || 9999) - (b.year || 9999),
+      match: (a, b) => (b.score || 0) - (a.score || 0),
+    }[makerSort];
+    lijst = [...lijst].sort(volgorde);
+    kleinAantal = lijst.filter(isKlein).length;
+    if (!toonKlein && kleinAantal < lijst.length) lijst = lijst.filter((f) => !isKlein(f));
+    else if (kleinAantal >= lijst.length) kleinAantal = 0;
+  } else if (sortBy === OP_SCORE) {
+    // Op score: een onzeker cijfer zonder IMDb krijgt geen voorsprong (zoals
+    // in Voor jou), dus achter de zekere; laad je de scores, dan schuift hij op
     const sleutel = (r) => (r.appScore == null ? -1 : r.onzeker ? NEUTRAAL_CIJFER : r.appScore);
     lijst = [...lijst].sort((a, b) => sleutel(b) - sleutel(a));
+  } else if (sortBy === OP_MATCH && !res?.tekstZoek) {
+    lijst = [...lijst].sort((a, b) => (b.score || 0) - (a.score || 0));
   }
+  // Wat er van de opgehaalde films overbleef na de filters van de tool zelf
+  // (minimumscore, verberg bekende); "al gezien" telt apart
+  const opgehaald = maker ? 0 : res ? res.films.length : 0;
+  const naEigenFilters = !maker && res && !res.tekstZoek && opgehaald - lijst.length > verborgenGezien;
+  const zeefTekst = res?.tekstZoek && (genres.length || excl.length || jaarVan !== '' || jaarTot !== '' || lang !== 'alle' || minVotes !== '' || maxVotes !== '');
+  const nietBijTitel = res?.tekstZoek && !maker && (runtime || stream || themas.length);
   const chip = (on) => `chip ${on ? 'on' : ''}`;
 
   return (
@@ -265,6 +351,27 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
                 <button key={g.id} className={chip(genres.includes(g.id))} style={{ fontSize: 12, padding: '5px 10px' }} onClick={() => toggle(setGenres, 3)(g.id)}>{genreLabel(g)}</button>
               ))}
             </div>
+            <p className="label" style={{ marginBottom: 8 }}>{tr('zoek.onderwerp')}</p>
+            <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+              {themas.map((t) => (
+                <span key={t.id} className="chip on-b" style={{ fontSize: 12, padding: '5px 10px' }}>
+                  {onderwerpLabel(t.name)}
+                  <button type="button" aria-label={tr('zoek.wisOnderwerp', { naam: onderwerpLabel(t.name) })} onClick={() => setThemas((a) => a.filter((x) => x.id !== t.id))} style={{ background: 'none', border: 'none', color: 'inherit', padding: 0, marginLeft: 4, display: 'inline-flex', cursor: 'pointer' }}><X size={12} /></button>
+                </span>
+              ))}
+              <input
+                className="field" style={{ width: 230 }} value={themaTekst} placeholder={tr('verken.eigenZoekThema')} aria-label={tr('zoek.onderwerp')}
+                onChange={(e) => setThemaTekst(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && zoekThema()}
+              />
+              <button type="button" className="btn ghost" style={{ fontSize: 12 }} onClick={zoekThema}><Search size={13} /> {tr('zoek.zoekOnderwerp')}</button>
+            </div>
+            {themaRes && (
+              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 12 }}>
+                {themaRes.length
+                  ? themaRes.map((t) => <button key={t.id} type="button" className="chip" style={{ fontSize: 12, padding: '5px 10px' }} onClick={() => kiesThema(t)}>{onderwerpLabel(t.name)}</button>)
+                  : <span style={{ fontSize: 12, color: 'var(--fog-dim)' }}>{tr('zoek.geenOnderwerp')}</span>}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
               <span style={{ fontSize: 13, color: 'var(--fog)' }}>{tr('zoek.periodLabel')}</span>
               <input
@@ -290,11 +397,18 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
                 <option value={0}>{tr('common.anyScore')}</option>
                 {[6.0, 6.5, 7.0, 7.5, 8.0].map((s) => <option key={s} value={s}>{decimaal(s)}+</option>)}
               </select>
-              <select className="field" style={{ width: 'auto' }} value={runtime} onChange={(e) => setRuntime(e.target.value ? +e.target.value : '')} aria-label={tr('zoek.runtime')}>
+              <select className="field" style={{ width: 'auto' }} value={runtime} onChange={(e) => setRuntime(e.target.value === '' ? '' : maxDuur(e.target.value) ? e.target.value : +e.target.value)} aria-label={tr('zoek.runtime')}>
                 {RUNTIMES.map(([v, l]) => <option key={l} value={v}>{l === 'anyDuration' ? tr('common.anyDuration') : tr(`zoek.${l}`)}</option>)}
+              </select>
+              <select className="field" style={{ width: 'auto' }} value={stream} onChange={(e) => setStream(e.target.value)} aria-label={tr('zoek.streaming')}>
+                <option value="">{tr('zoek.streamAlles')}</option>
+                <option value="*">{tr('zoek.streamElke')}</option>
+                {mijnIds.length > 0 && <option value="~mijn">{tr('zoek.streamMijn')}</option>}
+                {losseDiensten.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
               <select className="field" style={{ width: 'auto' }} value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label={tr('bieb.sortLabel')}>
                 {SORTS.map(([v, l]) => <option key={v} value={v}>{tr(`sort.${l}`)}</option>)}
+                {taste.sterk && <option value={OP_MATCH}>{tr('sort.bestMatch')}</option>}
               </select>
             </div>
 
@@ -323,12 +437,26 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
         )}
       </div>
 
-      {personen.length > 0 && !maker && (
+      {personen.length > 0 && res?.tekstZoek && (
+        // De titels en de namen bij je zoekterm: één tik om te wisselen
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
+          {res.films.length > 0 && (
+            <button type="button" className={chip(!maker)} aria-pressed={!maker} onClick={() => setMaker(null)}>{tr('zoek.titelsMet', { term: res.term, count: res.films.length })}</button>
+          )}
           <span style={{ fontSize: 12, color: 'var(--fog-dim)' }}>{tr('zoek.makers')}</span>
           {personen.map((p) => (
-            <button key={p.id} className="chip on-b" onClick={() => openMaker(p)}>{p.name}{p.dept === 'Directing' ? ` (${tr('zoek.director')})` : p.dept === 'Acting' ? ` (${tr('zoek.actor')})` : ''}</button>
+            <button key={p.id} type="button" className={`chip ${maker?.id === p.id ? 'on' : 'on-b'}`} aria-pressed={maker?.id === p.id} onClick={() => openMaker(p)}>{p.name}{p.dept === 'Directing' ? ` (${tr('zoek.director')})` : p.dept === 'Acting' ? ` (${tr('zoek.actor')})` : ''}</button>
           ))}
+        </div>
+      )}
+
+      {!res && !maker && !loading && (
+        // Een lege zoekpagina: drie soorten zoekopdrachten om mee te beginnen
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
+          <span style={{ fontSize: 12, color: 'var(--fog-dim)' }}>{tr('zoek.probeer')}</span>
+          <button type="button" className="chip" onClick={voorbeeldNaam}>{tr('zoek.vbNaamWaarde')}</button>
+          <button type="button" className="chip" onClick={voorbeeldThema}>{tr('zoek.vbThema')}</button>
+          <button type="button" className="chip" onClick={voorbeeldCriteria}>{tr('zoek.vbCriteria')}</button>
         </div>
       )}
 
@@ -338,11 +466,23 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
             {maker ? (
               <><strong style={{ color: 'var(--paper)' }}>{tr('zoek.filmsByLine', { naam: maker.naam })}</strong>{' \u00b7 '}{tr('zoek.ofCount', { shown: lijst.length, total: maker.films.length })}</>
             ) : (
-              <><strong style={{ color: 'var(--paper)' }}>{queryTekst()}</strong>{' \u00b7 '}{res.tekstZoek ? tr('zoek.resCount', { count: lijst.length }) : tr('zoek.resPage', { total: res.totalResults.toLocaleString(), page: page, pages: res.totalPages })}</>
+              <><strong style={{ color: 'var(--paper)' }}>{queryTekst()}</strong>{' \u00b7 '}{res.tekstZoek
+                ? (zeefTekst ? tr('zoek.resTekstZeef', { shown: lijst.length, total: res.films.length }) : tr('zoek.resCount', { count: lijst.length }))
+                : tr('zoek.resPage', { total: res.totalResults.toLocaleString(), page: page, pages: res.totalPages })}
+              {naEigenFilters && <>{' \u00b7 '}{tr('zoek.hierNaFilters', { shown: lijst.length, fetched: opgehaald })}</>}
+              {nietBijTitel && <>{' \u00b7 '}{tr('zoek.nietBijTitel')}</>}</>
             )}
             {verborgenGezien > 0 && <span className="gezien-verborgen">{' \u00b7 '}{tr('zoek.gezienVerborgen', { count: verborgenGezien })}</span>}
           </p>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {maker && (
+              <select className="field" style={{ width: 'auto', fontSize: 12 }} value={makerSort} onChange={(e) => setMakerSort(e.target.value)} aria-label={tr('bieb.sortLabel')}>
+                <option value="bekend">{tr('zoek.sortBekend')}</option>
+                <option value="nieuw">{tr('sort.newest')}</option>
+                <option value="oud">{tr('sort.oldest')}</option>
+                {taste.sterk && <option value="match">{tr('sort.bestMatch')}</option>}
+              </select>
+            )}
             {app.omdbKeys.length > 0 && (
               <button className="btn ghost" style={{ fontSize: 12 }} onClick={laadScores} disabled={scoresLaden} title={tr('zoek.loadScoresTitle')}>
                 {scoresLaden ? tr('zoek.loadingScores') : tr('zoek.loadScores')}
@@ -356,7 +496,7 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
         </div>
       )}
 
-      {res && lijst.length === 0 && !loading && (() => {
+      {res && !maker && lijst.length === 0 && !loading && (() => {
         const actief = [];
         if (genres.length) actief.push(tr('zoek.fGenre'));
         if (excl.length) actief.push(tr('zoek.fExcl'));
@@ -365,6 +505,8 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
         if (minVotes !== '' || maxVotes !== '') actief.push(tr('zoek.fVotes'));
         if (minScore) actief.push(tr('zoek.fScore'));
         if (runtime) actief.push(tr('zoek.fDuur'));
+        if (stream) actief.push(tr('zoek.fStream'));
+        if (themas.length) actief.push(tr('zoek.fOnderwerp'));
         if (hideKnown) actief.push(tr('zoek.fHide'));
         if (verborgenGezien > 0) actief.push(tr('zoek.fGezien'));
         const raw = res.totalResults || 0;
@@ -425,6 +567,12 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
           </div>
         ))}
       </div>
+
+      {maker && kleinAantal > 0 && (
+        <button type="button" className="btn ghost" style={{ justifyContent: 'center', width: '100%', marginTop: 14 }} onClick={() => setToonKlein(!toonKlein)} aria-expanded={toonKlein}>
+          {toonKlein ? tr('zoek.verbergKlein') : tr('zoek.toonKlein', { count: kleinAantal })}
+        </button>
+      )}
 
       {res && !res.tekstZoek && page < res.totalPages && lijst.length > 0 && (
         <button className="btn" style={{ justifyContent: 'center', width: '100%', marginTop: 14 }} onClick={() => zoek(page + 1)} disabled={loading}>

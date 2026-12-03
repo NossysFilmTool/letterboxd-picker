@@ -14,6 +14,7 @@ import { vraagImdb } from './opgeblazen.js';
 import { vraagTweedeMening } from './omdb.js';
 import { KLASSIEK_TOT } from './foryou.js';
 import { logFout } from './foutlog.js';
+import { echteDienst } from './aanbod.js';
 
 const HIST_PER_SESSIE = 60;
 const GEEN = [];
@@ -414,7 +415,7 @@ export function useForYou(app, actief) {
   // onder je arthouse-favorieten), dan de bekendste in je regio. Zonder
   // kinder-, winkel- en kanaalvarianten.
   const dienstenKeuze = useMemo(() => {
-    const geldig = (p) => !/kids|store|channel/i.test(p);
+    const geldig = echteDienst;
     const tel = {};
     [...Object.values(meta), ...Object.values(details)].forEach((m) => m?.flat?.forEach((p) => { tel[p] = (tel[p] || 0) + 1; }));
     const eigen = Object.entries(tel).sort((a, b) => b[1] - a[1]).map(([p]) => p).filter(geldig).slice(0, 6);
@@ -632,7 +633,7 @@ export function useForYou(app, actief) {
   return {
     net, opnieuw,
     taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail, bewaardeScores,
-    mijnDiensten, setMijnDiensten, dienstenKeuze,
+    mijnDiensten, setMijnDiensten, dienstenKeuze, providerIdsVoor,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   };
 }

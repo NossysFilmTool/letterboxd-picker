@@ -52,6 +52,7 @@ export async function testKey(key) {
 // Eén detail-call per film levert alles: runtime, genres, score, poster,
 // backdrop, regisseur, trailer, aanbevelingen én NL streaming-aanbieders.
 import { getLang } from './i18n.js';
+import { engelsVoor } from './trefwoorden.js';
 
 // Streaming-regio (ISO 3166-1): bepaalt welke aanbieders en JustWatch-link
 // TMDB teruggeeft. Instelbaar in Setup; 'NL' als vertrekpunt.
@@ -404,16 +405,22 @@ const lightMovie = (r) => ({
   ...(r.original_title && r.original_title !== r.title ? { orig: r.original_title } : {}),
 });
 
-// jaar: eerst de films uit (de buurt van) dat jaar, daarna de rest
-export async function searchMovies(key, query, { jaar = null } = {}) {
+// jaar: eerst de films uit (de buurt van) dat jaar, daarna de rest.
+// paginas: meer dan de eerste twaalf (Zoeken met filters zeeft dan uit
+// honderd titels in plaats van uit twaalf)
+export async function searchMovies(key, query, { jaar = null, paginas = 1 } = {}) {
   const [metJaar, breed] = await Promise.all([
     jaar ? get('/search/movie', key, { query, year: jaar, include_adult: 'false' }) : { results: [] },
     get('/search/movie', key, { query, include_adult: 'false' }),
   ]);
+  const extra = Math.min(paginas, breed.total_pages || 1) - 1;
+  const meer = extra > 0
+    ? await Promise.all(Array.from({ length: extra }, (_, i) => get('/search/movie', key, { query, include_adult: 'false', page: i + 2 }).catch(() => ({ results: [] }))))
+    : [];
   const gezien = new Set();
-  return [...(metJaar.results || []), ...(breed.results || [])]
+  return [...(metJaar.results || []), ...(breed.results || []), ...meer.flatMap((d) => d.results || [])]
     .filter((r) => !gezien.has(r.id) && gezien.add(r.id))
-    .slice(0, 12).map(lightMovie);
+    .slice(0, paginas > 1 ? 20 * paginas : 12).map(lightMovie);
 }
 
 // Similar: TMDB's metadata-algoritme (genres/keywords) — belicht een andere
@@ -471,7 +478,10 @@ export async function personFilms(key, personId) {
   [...directed, ...acted].forEach((r) => {
     if (seen.has(r.id) || !r.release_date) return;
     seen.add(r.id);
-    out.push({ ...lightMovie(r), rol: directed.includes(r) ? 'regie' : 'cast' });
+    const rol = directed.includes(r) ? 'regie' : 'cast';
+    // als zichzelf in een making-of of documentaire over een film
+    const zelf = rol === 'cast' && /^(self|himself|herself|themselves)\b/i.test(r.character || '');
+    out.push({ ...lightMovie(r), rol, ...(zelf ? { zelf: true } : {}) });
   });
   return out.slice(0, 60);
 }
@@ -493,7 +503,8 @@ export const NIET_ENGELS = ['af', 'am', 'ar', 'as', 'az', 'be', 'bg', 'bn', 'bo'
 
 // De Discover-motor: élk criterium wordt een server-side queryparameter, zodat
 // TMDB de hele catalogus doorzoekt i.p.v. dat wij een lokale emmer zeven.
-export async function discover(key, { minScore, minVotes, maxVotes, genreIds, excludeGenreIds, keywordIds, originCountry, yearFrom, yearTo, lang, minRuntime, maxRuntime, providerIds, sortBy = 'vote_average.desc', page = 1 }) {
+//   opStreaming: zonder diensten, wat in jouw regio bij een abonnement zit
+export async function discover(key, { minScore, minVotes, maxVotes, genreIds, excludeGenreIds, keywordIds, originCountry, yearFrom, yearTo, lang, minRuntime, maxRuntime, providerIds, opStreaming = false, sortBy = 'vote_average.desc', page = 1 }) {
   const params = {
     sort_by: sortBy,
     include_adult: 'false',
@@ -502,6 +513,9 @@ export async function discover(key, { minScore, minVotes, maxVotes, genreIds, ex
   // Alleen wat nu (in abonnement) te streamen is op deze diensten, in jouw regio
   if (providerIds?.length) {
     params.with_watch_providers = providerIds.join('|');
+    params.watch_region = getRegion();
+    params.with_watch_monetization_types = 'flatrate';
+  } else if (opStreaming) {
     params.watch_region = getRegion();
     params.with_watch_monetization_types = 'flatrate';
   }
@@ -536,6 +550,22 @@ export const discoverGems = discover;
 export async function searchKeywords(key, query) {
   const d = await get('/search/keyword', key, { query });
   return (d.results || []).slice(0, 8).map((k) => ({ id: k.id, name: k.name }));
+}
+
+// Onderwerpen zoeken in je eigen taal: TMDB kent alleen Engelse trefwoorden,
+// dus "rouw" zoekt ook op grief en mourning. Wat precies een vertaling is,
+// staat vooraan.
+export async function zoekOnderwerpen(key, tekst) {
+  const q = String(tekst || '').trim();
+  if (!q) return [];
+  const vertaald = engelsVoor(q).slice(0, 3);
+  const lijsten = await Promise.all([q, ...vertaald].map((w) => searchKeywords(key, w).catch(() => [])));
+  const exact = new Set([q.toLowerCase(), ...vertaald]);
+  const gezien = new Set();
+  return lijsten.flat()
+    .filter((k) => !gezien.has(k.id) && gezien.add(k.id))
+    .sort((a, b) => Number(exact.has(b.name.toLowerCase())) - Number(exact.has(a.name.toLowerCase())))
+    .slice(0, 8);
 }
 
 // Streamingdiensten in een regio, op TMDB's eigen volgorde (populairste eerst)

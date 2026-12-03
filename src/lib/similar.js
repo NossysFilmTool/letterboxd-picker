@@ -12,10 +12,11 @@
 //    boven een 7,9 met 40.000 stemmen uitkomt. Gerekend met het bijgestuurde
 //    cijfer (lib/opgeblazen.js), net als Voor jou: een onzeker cijfer zonder
 //    IMDb geeft geen voorsprong. Getoond wordt het TMDB-cijfer zelf.
-import { fetchRecommendations, fetchSimilar, fetchKeywords, genreLabelById } from './tmdb.js';
+import { fetchRecommendations, fetchSimilar, fetchKeywords, GENRES } from './tmdb.js';
 import { maakHerkenner } from './gezien.js';
 import { beoordeelCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
 
+const genreEn = Object.fromEntries(GENRES.map((g) => [g.id, g.en]));
 const damped = (vote, votes, m = 300) => (((vote || 0) * (votes || 0)) + 6.8 * m) / ((votes || 0) + m);
 // Het cijfer om mee te rekenen: bijgestuurd, en neutraal als het onzeker is
 const rekenCijfer = (f) => {
@@ -60,10 +61,13 @@ export async function smartSimilar(seed, seedMeta, opts) {
   // Stap 3: voorronde op de gratis signalen
   kandidaten.forEach((k) => {
     const f = k.film;
-    const gids = (f.genres || f.genre_ids || []).map((g) => (typeof g === 'number' ? genreLabelById(g) : g));
+    // Engelse genrenamen, zoals de filmdata en je profiel ze bewaren (het
+    // scherm vertaalt ze); met de vertaalde naam vond "Komedie" nooit "Comedy"
+    const gids = (f.genres || f.genre_ids || []).map((g) => (typeof g === 'number' ? genreEn[g] : g)).filter(Boolean);
     const gDeel = gids.filter((g) => seedGenres.has(g));
     const jaccard = seedGenres.size ? gDeel.length / new Set([...seedGenres, ...gids]).size : 0;
-    const smaakGenre = gids.reduce((n, g) => n + (taste.genres?.[g] || 0), 0);
+    const gKaart = taste.genreVoorkeur || taste.genres || {};
+    const smaakGenre = gids.reduce((n, g) => n + (gKaart[g] || 0), 0);
     const { cijfer, onzeker } = rekenCijfer(f);
     const kwaliteit = Math.max(0, Math.min(1, (damped(cijfer, f.votes) - 5.4) / 3));
     const taalBonus = seedLang !== 'en' && (f.lang || f.original_language) === seedLang ? 0.25 : 0;

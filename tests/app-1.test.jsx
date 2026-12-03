@@ -714,7 +714,7 @@ describe('V2 smoke (1/4)', () => {
       expect(k[0]).toBe('Top voor jou');
       expect(k[2]).toBe('Meer van Regisseur X');
       // het thema (TMDB: "loneliness") in het Nederlands
-      expect(k[4]).toBe('Deelt eenzaamheid met je favorieten');
+      expect(k[4]).toBe('Over eenzaamheid');
       expect(k.filter((x) => /^Omdat je Fav\d hoog waardeerde$/.test(x)).length).toBe(2);
       expect(calls).toContain('/person/77/movie_credits');
       expect(document.body.textContent).not.toContain('Oude Regisseur');
@@ -902,10 +902,17 @@ describe('V2 smoke (1/4)', () => {
     // het thema in het Nederlands; een trefwoord zonder vertaling is geen reden
     expect(kortReden({ bronnen: ['thema'], gedeeldeThemas: ['grief'] }, top, tr)).toBe('verken.kortOver:rouw');
     expect(kortReden({ bronnen: ['thema'], gedeeldeThemas: ['onbekend trefwoord xyz'] }, top, tr)).toBeNull();
-    // in "Omdat je Aftersun..." niet nog eens Aftersun, wel een andere favoriet
+    // in "Omdat je Aftersun..." niet nog eens Aftersun; een thema gaat voor, en
+    // een andere favoriet heet "Lijkt ook op" (anders botst hij met de kop)
     const seedRij = { type: 'seed', naam: 'Aftersun' };
-    expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun', 'Close'] }, seedRij, tr)).toBe('verken.kortLijktOp:Close');
+    expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun', 'Close'] }, seedRij, tr)).toBe('verken.kortLijktOokOp:Close');
+    expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun', 'Close'], gedeeldeThemas: ['grief'] }, seedRij, tr)).toBe('verken.kortOver:rouw');
     expect(kortReden({ bronnen: ['aanbevolen'], seeds: ['Aftersun'], gedeeldeThemas: ['grief'] }, seedRij, tr)).toBe('verken.kortOver:rouw');
+    // dezelfde maker niet onder elke tegel van een rij
+    const gebruikt = new Map();
+    const hisaishi = { bronnen: ['oeuvre:Miyazaki'], maker: { naam: 'Joe Hisaishi', rol: 'muziek' } };
+    const miyazaki = { type: 'oeuvre', naam: 'Miyazaki' };
+    expect([1, 2, 3].map(() => kortReden(hisaishi, miyazaki, tr, gebruikt))).toEqual(['verken.kortMakerMuziek:Joe Hisaishi', 'verken.kortMakerMuziek:Joe Hisaishi', null]);
     // in "Meer van Kore-eda" niet nog eens Kore-eda
     expect(kortReden({ bronnen: ['oeuvre:Kore-eda'], seeds: ['Shoplifters'] }, { type: 'oeuvre', naam: 'Kore-eda' }, tr)).toBe('verken.kortLijktOp:Shoplifters');
     // in de thema-rij geen thema, en zonder echte reden: niets

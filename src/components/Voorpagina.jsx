@@ -10,7 +10,7 @@ import { sterrenTekst } from './Kaartjesdoos.jsx';
 // van vanavond, een kop per rubriek, de programmaregels van Net binnen en de
 // laatste kaartjes uit je doos als losse stroken.
 
-const klok = (d, lang) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(d);
+const klok = (d, lang) => new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' }).format(d);
 
 // Een rubriek: de kop groot en smal, rechts een klein bijschrift of een link
 export function Rubriek({ kop, sub, children, label, uitleg }) {

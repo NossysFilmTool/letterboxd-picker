@@ -14,7 +14,7 @@
 // live álle films met die reden kan tonen, ook die in een andere rij staan.
 import { GENRES } from './tmdb.js';
 import { sorteerOpSterkte } from './rows.js';
-import { kalibreer } from './bekendheid.js';
+import { kalibreer, isVerborgen } from './bekendheid.js';
 
 const GENRE_EN = Object.fromEntries(GENRES.map((g) => [g.id, g.en]));
 export const RAAM = 12;
@@ -41,6 +41,42 @@ export const gedempt = (f) => {
 // opgeblazen.js) moet het met zijn echte cijfer verdienen: 6,5 in plaats van
 // 6.
 export const DEGELIJK = { cijfer: 6, opgeblazen: 6.5 };
+// De rijen bij een favoriet ("Omdat je X hoog waardeerde") vragen meer
+export const SEED_MIN = 6.5;
+
+// Wat je vaak voor in een rij zag staan zonder er iets mee te doen, zakt
+// langzaam (net als in de zaal, lib/aanraders.js). Per film: op hoeveel
+// dagen hij vooraan stond en de laatste dag. Na drie dagen zakt hij per dag
+// twee plekken, tot twaalf; twee weken niet gezien en hij begint opnieuw.
+//   indrukken: { [id]: { n, dag } }
+export const INDRUK = { vrij: 3, plekken: 2, max: 12, vergeet: 14, bewaar: 60 };
+export function indrukStraf(ind, vandaag = dagNummer()) {
+  if (!ind || vandaag - ind.dag > INDRUK.vergeet) return 0;
+  // vandaag telt pas morgen: zo verspringt er niets terwijl je kijkt
+  const n = ind.n - (ind.dag === vandaag ? 1 : 0);
+  return Math.min(INDRUK.max, Math.max(0, n - INDRUK.vrij) * INDRUK.plekken);
+}
+// Een gesorteerde lijst met wat te vaak terugkwam een paar plekken lager
+export function zakNaIndrukken(films, indrukken, vandaag = dagNummer()) {
+  if (!indrukken || !films.some((f) => indrukken[f.id])) return films;
+  return films
+    // + 0,5: bij gelijke plek gaat de gezakte film achter de film die er stond
+    .map((f, i) => { const s = indrukStraf(indrukken[f.id], vandaag); return { f, i, r: i + (s ? s + 0.5 : 0) }; })
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.f);
+}
+// Noteer wat vandaag vooraan stond; geeft hetzelfde object terug als er niets
+// verandert (dan rendert er ook niets opnieuw). Oude films vallen eruit.
+export function noteerIndrukken(indrukken, ids, vandaag = dagNummer()) {
+  const nieuw = ids.filter((id) => indrukken[id]?.dag !== vandaag);
+  if (!nieuw.length) return indrukken;
+  const uit = Object.fromEntries(Object.entries(indrukken).filter(([, v]) => vandaag - v.dag <= INDRUK.bewaar));
+  nieuw.forEach((id) => {
+    const oud = uit[id];
+    uit[id] = { n: oud && vandaag - oud.dag <= INDRUK.vergeet ? oud.n + 1 : 1, dag: vandaag };
+  });
+  return uit;
+}
 export const degelijk = (f) => (f.votes == null || f.votes >= 50)
   && (f.vote == null || f.vote >= (f.opgeblazen ? DEGELIJK.opgeblazen : DEGELIJK.cijfer))
   && (f.runtime == null || f.runtime >= 40);
@@ -65,6 +101,13 @@ export function avondRuimte(nu = new Date()) {
   if (u < 0.5) return Math.round((0.5 - u) * 60);
   if (u < 4) return 0;
   return 270;
+}
+
+// De aanvang van "vanavond": overdag (4 tot 17 uur) acht uur 's avonds, zoals
+// avondRuimte rekent; 's avonds null (dan begin je nu)
+export function avondAanvang(nu = new Date()) {
+  const h = nu.getHours();
+  return h >= 4 && h < 17 ? new Date(nu.getFullYear(), nu.getMonth(), nu.getDate(), 20, 0) : null;
 }
 
 // Vanavond: één film voor nu. Uit de sterkste kandidaten waarvan looptijd en
@@ -127,7 +170,12 @@ export const isKlassieker = (f) => !f.onbetrouwbaar && !(f.opgeblazen && (f.vote
 //   taste:      smaakprofiel (voor "Buiten je bubbel", en de bekendheid van je favorieten)
 //   makers:     [{ id, naam, rol }] uit rangschikMakers, sterkste eerst
 //   kalibratie: de top krijgt de mix van bekend en onbekend van je favorieten
-export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [], taste = {}, mijnDiensten = [], ronde = 0, dag = dagNummer(), max = 9, kalibratie = true } = {}) {
+//   indrukken:  wat vaak vooraan stond zakt een paar plekken (zakNaIndrukken)
+//   reeksen:    { favorietnaam: TMDB-collectie } van álle bronfilms, ook onder
+//               de 4,5★ (een 4★ voor The Godfather hoort bij dezelfde reeks
+//               als een 5★ voor Part II); zonder: uit seedFilms
+export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [], taste = {}, mijnDiensten = [], ronde = 0, dag = dagNummer(), max = 9, kalibratie = true, indrukken = null, reeksen = null } = {}) {
+  const sorteer = (films) => zakNaIndrukken(sorteerOpSterkte(films), indrukken);
   // Films die alleen via een eigen rij of als klassieker binnenkwamen, horen
   // in die rij en niet in de automatische rijen (anders vult "Koreaanse
   // thrillers" of de canon je Top)
@@ -135,7 +183,7 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [],
   const gebruikt = new Set();
   const vrij = (f) => !gebruikt.has(f.id);
   const maak = (id, type, past, extra = {}, min = 4) => {
-    const sorted = sorteerOpSterkte(pool.filter((f) => vrij(f) && past(f)));
+    const sorted = sorteer(pool.filter((f) => vrij(f) && past(f)));
     if (sorted.length < min) return null;
     sorted.forEach((f) => gebruikt.add(f.id));
     return { id, type, films: sorted, past, ...extra };
@@ -149,15 +197,26 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [],
   // het aantal routes favorieten juist slecht; die voorrang is eruit.)
   let top = null;
   const topGrootte = Math.min(RAAM, Math.floor(pool.length / 3));
-  const topKandidaten = kalibreer(sorteerOpSterkte(pool.filter((f) => gedempt(f) >= 6.8)), kalibratie ? taste.bekendheid : null, { n: topGrootte * 2 });
-  // Spreiding: hooguit 3 films per regisseur of per favoriet, anders is de
-  // Top bij een geliefde regisseur alleen nog zijn oeuvre
+  // Alleen met een concrete band met jou: lijkt op een favoriet, komt van een
+  // maker achter je favorieten of deelt een van je thema's. Wat alleen via je
+  // genres en tijdperk binnenkwam ("via je smaakprofiel") is te los voor de
+  // top; dat vult alleen aan als er anders geen top is.
+  const concreet = (f) => !!(f.seeds?.length || f.gedeeldeThemas?.length
+    || f.bronnen?.some((b) => b.startsWith('oeuvre:') || b.startsWith('maker:')));
+  const sterk = pool.filter((f) => gedempt(f) >= 6.8);
+  const sterkConcreet = sterk.filter(concreet);
+  const topKandidaten = kalibreer(sorteer(sterkConcreet.length >= 4 ? sterkConcreet : sterk), kalibratie ? taste.bekendheid : null, { n: topGrootte * 2 });
+  // Spreiding: hooguit 2 films per regisseur, maker of favoriet (een reeks
+  // als The Godfather telt als één favoriet), anders vult één liefde de top
+  const reeksVan = reeksen || Object.fromEntries(seedFilms.filter((s) => s.collectie).map((s) => [s.name, s.collectie]));
+  const reeks = Object.fromEntries(Object.entries(reeksVan).filter(([, c]) => c).map(([naam, c]) => [naam, `reeks:${c}`]));
   const perBron = {};
   const topFilms = [];
   for (const f of topKandidaten) {
     if (topFilms.length >= topGrootte) break;
-    const bron = f.bronnen?.find((b) => b.startsWith('oeuvre:')) || (f.seeds?.[0] ? `seed:${f.seeds[0]}` : 'overig');
-    if ((perBron[bron] || 0) >= 3 && bron !== 'overig') continue;
+    const bron = f.bronnen?.find((b) => b.startsWith('oeuvre:') || b.startsWith('maker:'))
+      || (f.seeds?.[0] ? reeks[f.seeds[0]] || `seed:${f.seeds[0]}` : 'overig');
+    if ((perBron[bron] || 0) >= 2 && bron !== 'overig') continue;
     perBron[bron] = (perBron[bron] || 0) + 1;
     topFilms.push(f);
   }
@@ -172,8 +231,10 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [],
   const opDienst = (f) => !!(f.bronnen?.includes('dienst') || f.flat?.some((p) => mijn.has(p)));
   const dienst = mijn.size ? maak('dienst', 'dienst', opDienst, { diensten: mijnDiensten }) : null;
 
-  // 2. Twee favorieten, wisselend: alleen favorieten met genoeg eigen films doen mee
-  const doorSeed = (naam) => (f) => !!f.seeds?.includes(naam);
+  // 2. Twee favorieten, wisselend: alleen favorieten met genoeg eigen films
+  // doen mee. Met een eigen ondergrens: "Omdat je X hoog waardeerde" belooft
+  // iets, en een 5,9 of 6,2 maakt dat niet waar.
+  const doorSeed = (naam) => (f) => !!f.seeds?.includes(naam) && gedempt(f) >= SEED_MIN;
   const [seedA, seedB] = draai(seedFilms.filter((s) => genoeg(doorSeed(s.name))), stap * 2, 2);
   const seed1 = seedA ? maak(`seed:${seedA.key}`, 'seed', doorSeed(seedA.name), { naam: seedA.name }) : null;
 
@@ -190,7 +251,7 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [],
   // 3b. Klassiekers die je mist: de canon-bron, of een veelgeprezen film die
   // via je favorieten binnenkwam. Hier mogen de canon-films wel in.
   let canon = null;
-  const canonFilms = sorteerOpSterkte(list.filter((f) => degelijk(f) && vrij(f) && isKlassieker(f)));
+  const canonFilms = sorteer(list.filter((f) => degelijk(f) && vrij(f) && isKlassieker(f)));
   if (canonFilms.length >= 4) {
     canonFilms.forEach((f) => gebruikt.add(f.id));
     canon = { id: 'canon', type: 'canon', films: canonFilms, past: isKlassieker };
@@ -204,13 +265,14 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [],
   const [lijstBron] = draai(lijstBronnen.filter((b) => lijstVrij(b).length >= 4), stap, 1);
   let prijs = null;
   if (lijstBron) {
-    const films = sorteerOpSterkte(lijstVrij(lijstBron));
+    const films = sorteer(lijstVrij(lijstBron));
     films.forEach((f) => gebruikt.add(f.id));
     prijs = { id: lijstBron, type: 'lijst', lijst: lijstBron.slice(6), films, past: uitLijst(lijstBron) };
   }
 
-  // 4. Verborgen parels: hoog cijfer, weinig stemmen
-  const parels = maak('parels', 'parels', (f) => !f.onbetrouwbaar && f.votes != null && f.votes >= 80 && f.votes <= 1500 && (f.vote || 0) >= 7);
+  // 4. Verborgen parels: hoog cijfer, weinig stemmen voor zijn leeftijd
+  // (lib/bekendheid.js): Amarcord en Late Spring zijn geen geheim
+  const parels = maak('parels', 'parels', (f) => !f.onbetrouwbaar && f.votes != null && f.votes >= 80 && isVerborgen(f.votes, f.year) && (f.vote || 0) >= 7);
 
   const seed2 = seedB ? maak(`seed:${seedB.key}`, 'seed', doorSeed(seedB.name), { naam: seedB.name }) : null;
 

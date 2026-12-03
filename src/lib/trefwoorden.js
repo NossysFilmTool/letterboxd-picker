@@ -115,6 +115,31 @@ export function themaNaam(naam) {
   return null;
 }
 
+// Andersom: de Engelse trefwoorden achter een Nederlands woord ("rouw" geeft
+// grief en mourning), zonder hoofdletters en accenten. Eerst wat precies zo
+// heet, dan wat ermee begint ("oorlog" vindt ook "oorlogsfilm" niet, wel
+// "oorlog"). In het Engels typ je de trefwoorden zelf.
+const plat = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+export function engelsVoor(tekst) {
+  const q = plat(tekst).replace(/^(de|het|een) /, '');
+  if (q.length < 3) return [];
+  const exact = []; const begin = [];
+  Object.entries(NL).forEach(([en, nl]) => {
+    // zonder lidwoord: "een kraak", "de ruimte"
+    const n = plat(nl).replace(/^(de|het|een) /, '');
+    if (n === q) exact.push(en);
+    else if (n.startsWith(q)) begin.push(en);
+  });
+  return [...exact, ...begin].filter((en) => plat(en) !== q);
+}
+
+// Een gevonden trefwoord als keuze: vertaald, met het Engels erachter zodat
+// "rouw (grief)" en "rouw (mourning)" niet hetzelfde lijken
+export function onderwerpLabel(naam) {
+  const vertaald = themaNaam(naam);
+  return vertaald && vertaald.toLowerCase() !== String(naam).toLowerCase() ? `${vertaald} (${naam})` : naam;
+}
+
 // Een lijst thema's voor op het scherm: vertaald, zonder dubbele, hooguit max
 export function themaNamen(namen, max = Infinity) {
   const uit = [];

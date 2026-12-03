@@ -31,6 +31,43 @@ const KEYWORD_STOPLIST = new Set([
   'children', 'woman', 'man', 'girl', 'boy',
 ]);
 
+// Voorkeur per genre of decennium: hoeveel hoger (of lager) je die films
+// beoordeelt dan je gemiddelde film. Hoe vaak je iets kijkt, zegt wat je
+// kijkt, niet wat je er het best van vindt: wie veel drama kijkt, gaf drama
+// anders altijd de hoogste affiniteit, en elk drama dezelfde reden.
+//   rijen: [{ sleutels, w }] per beoordeelde film; extra: { sleutel: [verschil] }
+//   (feedback, al als verschil met je gemiddelde)
+// Per sleutel het gemiddelde verschil, gedempt naar 0 alsof er nog
+// VOORKEUR_K films op je gemiddelde bij zaten: twee toevalstreffers maken
+// geen voorkeur. Een halve ster boven je gemiddelde is het maximum (1).
+const VOORKEUR_K = 4;
+const VOORKEUR_VLOER = 0.5;
+function voorkeurUit(rijen, extra = {}) {
+  if (!rijen.length) return null;
+  const gem = rijen.reduce((s, r) => s + r.w, 0) / rijen.length;
+  const som = {}; const n = {};
+  const tel = (k, v) => { som[k] = (som[k] || 0) + v; n[k] = (n[k] || 0) + 1; };
+  rijen.forEach((r) => r.sleutels.forEach((k) => tel(k, r.w - gem)));
+  Object.entries(extra).forEach(([k, lijst]) => lijst.forEach((v) => tel(k, v)));
+  const ruw = Object.fromEntries(Object.keys(som).map((k) => [k, som[k] / (n[k] + VOORKEUR_K)]));
+  const max = Math.max(VOORKEUR_VLOER, ...Object.values(ruw).map(Math.abs));
+  return Object.fromEntries(Object.entries(ruw).map(([k, v]) => [k, v / max]));
+}
+// De voorkeur weegt zwaarder naarmate je meer beoordeelde (tot 90% vanaf 30
+// films); de rest blijft hoe vaak je het kijkt of op je watchlist zet. Meer
+// dan 10% tilt drama, dat in bijna elke lijst het vaakst staat, toch weer
+// boven de rest. Met alleen een watchlist is er niets te vergelijken en telt
+// alleen dat.
+function mengVoorkeur(voorkeur, volume, n) {
+  if (!voorkeur) return volume;
+  const a = 0.9 * Math.min(1, n / 30);
+  const uit = {};
+  new Set([...Object.keys(voorkeur), ...Object.keys(volume)]).forEach((k) => {
+    uit[k] = Math.max(-1, Math.min(1, a * (voorkeur[k] ?? 0) + (1 - a) * (volume[k] ?? 0)));
+  });
+  return uit;
+}
+
 export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skipped = [], idf = false, profielUitFavorieten = false }) {
   const gRaw = {}; const dRaw = {}; const kRaw = {}; const kName = {}; const kFilms = {};
   const add = (obj, k, v) => { obj[k] = (obj[k] || 0) + v; };
@@ -60,6 +97,10 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
   });
   const idNaam = Object.fromEntries(GENRES.map((g) => [g.id, g.en]));
   let signaal = 0;
+  // Voor de voorkeur (hieronder): per beoordeelde film zijn genres of
+  // decennium en hoe hoog je hem gaf, plus de feedback per genre
+  const gRijen = []; const dRijen = []; const gFeedback = {};
+  const feedback = (naam, v) => { (gFeedback[naam] = gFeedback[naam] || []).push(v); };
 
   watchlist.forEach((f) => {
     meta[f.key]?.genres?.forEach((g) => add(gRaw, g, 0.35));
@@ -70,15 +111,18 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
     const w = (f.rating - 3) * (f.gewicht ?? 1);
     // hoeveel je zelf uitsprak (je eigen sterren, niet de omgerekende)
     signaal += Math.abs((f.ster ?? f.rating) - 3);
-    meta[f.key]?.genres?.forEach((g) => add(gRaw, g, w));
+    const genres = meta[f.key]?.genres;
+    genres?.forEach((g) => add(gRaw, g, w));
+    if (genres?.length) gRijen.push({ sleutels: genres, w });
     // alleen films die je positief waardeerde vormen je thema's (w > 0)
     if (w > 0) addKw(meta[f.key]?.keywords, w, f.key);
-    const d = decadeOf(f.year); if (d) add(dRaw, d, w);
+    const d = decadeOf(f.year);
+    if (d) { add(dRaw, d, w); dRijen.push({ sleutels: [d], w }); }
   });
   // Feedback-lus: shortlist/'niet voor mij' stuurt genres licht bij (thema's laten
   // we hier ongemoeid — die light-objecten dragen toch geen keywords).
   shortlist.forEach((s) => {
-    (s.genre_ids || []).forEach((id) => { if (idNaam[id]) add(gRaw, idNaam[id], 0.5); });
+    (s.genre_ids || []).forEach((id) => { if (idNaam[id]) { add(gRaw, idNaam[id], 0.5); feedback(idNaam[id], 0.5); } });
   });
   // De reden bij 'niet voor mij' bepaalt hoe hard het genre zakt: "niet mijn
   // genre" drie keer zo hard, "te mainstream" of "de regisseur" nauwelijks
@@ -87,7 +131,7 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
   skipped.forEach((s) => {
     if (typeof s !== 'object') return;
     const w = skipGewicht[s.reden] ?? -0.5;
-    (s.genre_ids || []).forEach((id) => { if (idNaam[id]) add(gRaw, idNaam[id], w); });
+    (s.genre_ids || []).forEach((id) => { if (idNaam[id]) { add(gRaw, idNaam[id], w); feedback(idNaam[id], w); } });
   });
 
   const normalize = (raw) => {
@@ -121,9 +165,16 @@ export function buildTaste({ watchlist, ratedFilms, meta, shortlist = [], skippe
     .slice(0, 8)
     .map(([id, v]) => ({ id: +id, name: kName[id], score: v, films: kFilms[id]?.size || 0 }));
 
+  const genres = normalize(gRaw);
+  const decades = normalize(dRaw);
   return {
-    genres: normalize(gRaw),
-    decades: normalize(dRaw),
+    // Wat je veel kijkt en hoog geeft (het Jaarboek, de rijen naar genre)
+    genres,
+    decades,
+    // Waar je meer van houdt dan van je gemiddelde film (het matchpercentage
+    // en de redenen op de kaart)
+    genreVoorkeur: mengVoorkeur(voorkeurUit(gRijen, gFeedback), genres, gRijen.length),
+    decadeVoorkeur: mengVoorkeur(voorkeurUit(dRijen), decades, dRijen.length),
     themes,
     themeName: kName,
     topThemes,
@@ -166,8 +217,11 @@ export function matchScore(cand, taste) {
   const adj = cand.vote ? (cand.vote * n + PRIOR * C) / (n + C) : PRIOR;
   const q = Math.min(Math.max((adj - 5) / 3.5, 0), 1);
 
-  // 2. Genre-affiniteit: gemiddelde affiniteit van de genres
-  const affs = genreNames.map((g) => taste.genres[g] ?? 0);
+  // 2. Genre-affiniteit: gemiddelde voorkeur voor de genres (buildTaste);
+  // een met de hand gemaakt profiel zonder voorkeur gebruikt de affiniteit
+  const gKaart = taste.genreVoorkeur || taste.genres || {};
+  const dKaart = taste.decadeVoorkeur || taste.decades || {};
+  const affs = genreNames.map((g) => gKaart[g] ?? 0);
   const gAff = affs.length ? affs.reduce((a, b) => a + b, 0) / affs.length : 0;
   const g = gAff * 0.5 + 0.5;
 
@@ -177,7 +231,7 @@ export function matchScore(cand, taste) {
   const th = tAff * 0.5 + 0.5;
 
   // 3. Tijdperk
-  const d = cand.year ? ((taste.decades[decadeOf(cand.year)] ?? 0) * 0.5 + 0.5) : 0.5;
+  const d = cand.year ? ((dKaart[decadeOf(cand.year)] ?? 0) * 0.5 + 0.5) : 0.5;
 
   // 4. Taal: niet-Engels scoort mee met jouw aandeel niet-Engels kijken
   const t = cand.lang ? (cand.lang !== 'en' ? taste.nietEngels : 1 - taste.nietEngels * 0.5) : 0.6;
@@ -205,7 +259,7 @@ export function matchScore(cand, taste) {
   ));
 
   const redenen = [];
-  const topGenres = genreNames.filter((gn) => (taste.genres[gn] ?? 0) > 0.35).map(lblFromEn);
+  const topGenres = genreNames.filter((gn) => (gKaart[gn] ?? 0) > 0.35).map(lblFromEn);
   if (topGenres.length) redenen.push(tt('taste.matchGenres', { genres: topGenres.slice(0, 2).join(' & ') }));
   // Thema's die deze film deelt met jouw smaakprofiel
   if (heeftThema) {
@@ -214,9 +268,9 @@ export function matchScore(cand, taste) {
       .map((kw) => kw.name), 2);
     if (raakThemas.length) redenen.push(tt('taste.aboutThemes', { themes: raakThemas.join(tt('taste.and')) }));
   }
-  const negGenres = genreNames.filter((gn) => (taste.genres[gn] ?? 0) < -0.35).map(lblFromEn);
+  const negGenres = genreNames.filter((gn) => (gKaart[gn] ?? 0) < -0.35).map(lblFromEn);
   if (negGenres.length) redenen.push(tt('taste.negGenre', { genre: negGenres[0] }));
-  if (cand.year && (taste.decades[decadeOf(cand.year)] ?? 0) > 0.35) redenen.push(tt('taste.yourEra', { era: String(decadeOf(cand.year)).slice(2) }));
+  if (cand.year && (dKaart[decadeOf(cand.year)] ?? 0) > 0.35) redenen.push(tt('taste.yourEra', { era: String(decadeOf(cand.year)).slice(2) }));
   if (cand.lang && cand.lang !== 'en' && taste.nietEngels >= 0.35) redenen.push(tt('taste.nonEnglish'));
   // Gerekend met het bijgestuurde cijfer (vote), in de tekst het getal dat je
   // ziet: het TMDB-cijfer zelf (tmdbVote), of dat van IMDb als het rechtgezet is

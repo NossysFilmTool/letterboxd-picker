@@ -1,10 +1,10 @@
 import { Fragment, useMemo, useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Download, Copy, RotateCcw, ArrowLeft, RefreshCw, Plus, Layers, EyeOff } from 'lucide-react';
+import { X, Download, Copy, RotateCcw, ArrowLeft, RefreshCw, Plus, Layers, EyeOff, SlidersHorizontal } from 'lucide-react';
 import { maakHerkenner } from '../lib/gezien.js';
 import { GENRES, genreLabelById, fetchDetailById } from '../lib/tmdb.js';
 import { sorteerOpSterkte } from '../lib/rows.js';
-import { bouwRecept, degelijk, pastFilter, RAAM, kiesVanavond, beschrijfVanavond, alleenApart } from '../lib/foryou.js';
+import { bouwRecept, degelijk, pastFilter, RAAM, kiesVanavond, beschrijfVanavond, alleenApart, noteerIndrukken, zakNaIndrukken } from '../lib/foryou.js';
 import { useForYou } from '../lib/useForYou.js';
 import { fetchExtRatings } from '../lib/omdb.js';
 import { shortlistToCsv, downloadText } from '../lib/csv.js';
@@ -20,10 +20,11 @@ import Sterren from '../components/Sterren.jsx';
 import SnelBeoordelen from '../components/SnelBeoordelen.jsx';
 import Vanavond from '../components/Vanavond.jsx';
 import NetBinnen from '../components/NetBinnen.jsx';
-import { netBinnen } from '../lib/aanbod.js';
+import { netBinnen, echteDienst } from '../lib/aanbod.js';
 import DienstKiezer from '../components/DienstKiezer.jsx';
 import EigenRijMaker from '../components/EigenRijMaker.jsx';
 import { bouwEigenRijen, stelRijenVoor, normaliseer, autoNaam } from '../lib/eigenrijen.js';
+import { hoofdreden } from '../lib/redenen.js';
 
 // Sorteeropties in "Alles bekijken"
 const SORTS = [['sterkte', 'verken.strongestRec'], ['match', 'sort.bestMatch'], ['score', 'sort.highestScore'], ['nieuw', 'sort.newest'], ['oud', 'sort.oldest']];
@@ -42,7 +43,7 @@ export default function Verken({ app }) {
   const {
     net, opnieuw,
     taste, recs, seededOnRatings, seedFilms, regisseurs, makers, blendBusy, versLaden, laadVers, haalMeer, vraagDetails, detailsLaden, bewaarDetail, bewaardeScores,
-    mijnDiensten, setMijnDiensten, dienstenKeuze,
+    mijnDiensten, setMijnDiensten, dienstenKeuze, providerIdsVoor,
     seeds, eigenRijen, setEigenRijen, eigenGeladen,
   } = useForYou(app, mode === 'voorJou');
   // Net binnen: watchlist-films die deze week op (jouw) diensten verschenen
@@ -91,6 +92,8 @@ export default function Verken({ app }) {
   const [ronde, setRonde] = useState(0); // "Andere suggesties": wisselt favorieten en regisseur
   const [alles, setAlles] = useState(null); // de rij waarvan "Alles bekijken" open staat
   const [sortAlles, setSortAlles] = useState('sterkte');
+  // Op een telefoon staan de filters achter één knop (styles.css)
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [shown, setShown] = useState(12);
   const [receptOpen, setReceptOpen] = useState(null); // film-id waarvan het score-recept uitgeklapt is
   const [meerBezig, setMeerBezig] = useState(false);
@@ -105,7 +108,7 @@ export default function Verken({ app }) {
     const tel = {};
     Object.values(meta).forEach((m) => m?.flat?.forEach((p) => { tel[p] = (tel[p] || 0) + 1; }));
     recs.forEach((f) => f.flat?.forEach((p) => { tel[p] = (tel[p] || 0) + 1; }));
-    const top = Object.entries(tel).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([p]) => p);
+    const top = Object.entries(tel).sort((a, b) => b[1] - a[1]).map(([p]) => p).filter(echteDienst).slice(0, 8);
     return dienst && !['*', '~mijn'].includes(dienst) && !top.includes(dienst) ? [...top, dienst] : top;
   }, [meta, recs, dienst]);
   // Vanavond: één grote aanrader bovenaan. Blijft staan tot je er iets mee
@@ -129,15 +132,22 @@ export default function Verken({ app }) {
   const vastFilms = useMemo(() => new Set(eigenRijen.filter((r) => r.basis === 'film').map((r) => r.film?.id)), [eigenRijen]);
   const vastMakers = useMemo(() => new Set(eigenRijen.filter((r) => r.basis === 'maker' && r.maker?.rol !== 'cast').map((r) => r.maker?.naam)), [eigenRijen]);
   const vastPersonen = useMemo(() => new Set(eigenRijen.filter((r) => r.basis === 'maker').map((r) => r.maker?.id)), [eigenRijen]);
+  // Wat je vaak vooraan zag staan zonder er iets mee te doen, zakt langzaam
+  // (lib/foryou.js); het geheugen staat per profiel in de opslag
+  const [indrukken, setIndrukken] = useLS('voorJouIndrukken', {});
   const rijen = useMemo(
     () => bouwRecept(voorRijen, {
-      seedFilms: seedFilms.filter((s) => !vastFilms.has(meta[s.key]?.id)),
+      // met de filmreeks erbij: The Godfather en Part II tellen in de top als één
+      seedFilms: seedFilms.filter((s) => !vastFilms.has(meta[s.key]?.id)).map((s) => ({ ...s, collectie: meta[s.key]?.collectie || null })),
       regisseurs: regisseurs.map((r) => r.naam).filter((n) => !vastMakers.has(n)),
       makers: makers.filter((m) => !vastPersonen.has(m.id)),
-      taste, mijnDiensten, ronde,
+      // ook van bronfilms onder de 4,5★: een 4★ voor The Godfather en een 5★
+      // voor Part II zijn samen één reeks
+      reeksen: Object.fromEntries(seeds.filter((s) => meta[s.key]?.collectie).map((s) => [s.name, meta[s.key].collectie])),
+      taste, mijnDiensten, ronde, indrukken,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [voorRijen, seedFilms, regisseurs, makers, taste, mijnDiensten, ronde, vastFilms, vastMakers, vastPersonen],
+    [voorRijen, seedFilms, seeds, regisseurs, makers, taste, mijnDiensten, ronde, vastFilms, vastMakers, vastPersonen, indrukken],
   );
   // Je eigen rijen staan direct onder Top voor jou, in jouw volgorde
   const eigen = useMemo(() => bouwEigenRijen(voorRijen, eigenRijen, { mijnDiensten }), [voorRijen, eigenRijen, mijnDiensten]);
@@ -158,15 +168,23 @@ export default function Verken({ app }) {
   // prijswinnaars die alleen daarom binnenkwamen)
   const persoonlijk = useMemo(() => voorRijen.filter((f) => !alleenApart(f)), [voorRijen]);
   const lijstModus = !!alles || (weergaveRijen.length === 0 && persoonlijk.length > 0);
+  // Noteer wat vandaag vooraan in de rijen staat (de eerste zes per rij, wat
+  // je zonder scrollen ziet). Telt één keer per dag en pas vanaf morgen mee.
+  const vooraan = mode === 'voorJou' && !lijstModus ? rijen.flatMap((rij) => rij.films.slice(0, 6).map((f) => f.id)).join(',') : '';
+  useEffect(() => {
+    if (!vooraan) return;
+    setIndrukken((oud) => noteerIndrukken(oud || {}, vooraan.split(',').map(Number)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vooraan]);
   const lijst = useMemo(() => {
     if (!lijstModus) return [];
-    const basis = sorteerOpSterkte(alles ? gefilterd.filter(degelijk).filter(alles.past) : persoonlijk);
+    const basis = zakNaIndrukken(sorteerOpSterkte(alles ? gefilterd.filter(degelijk).filter(alles.past) : persoonlijk), indrukken);
     if (sortAlles === 'match') return [...basis].sort((a, b) => b.match - a.match);
     if (sortAlles === 'score') return [...basis].sort((a, b) => (b.vote || 0) - (a.vote || 0));
     if (sortAlles === 'nieuw') return [...basis].sort((a, b) => (b.year || 0) - (a.year || 0));
     if (sortAlles === 'oud') return [...basis].sort((a, b) => (a.year || 9999) - (b.year || 9999));
     return basis;
-  }, [lijstModus, alles, gefilterd, persoonlijk, sortAlles]);
+  }, [lijstModus, alles, gefilterd, persoonlijk, sortAlles, indrukken]);
   // Snel beoordelen: de sterkste kandidaten, één voor één
   const snelLijst = useMemo(() => (snel ? sorteerOpSterkte(gefilterd.filter(degelijk)).slice(0, 80) : []), [snel, gefilterd]);
 
@@ -358,7 +376,8 @@ export default function Verken({ app }) {
       case 'parels': return tr('verken.rowGems');
       case 'canon': return tr('verken.rowCanon');
       case 'lijst': return tr('verken.rowLijst', { lijst: tr(`verken.lijst${rij.lijst.charAt(0).toUpperCase()}${rij.lijst.slice(1)}`) });
-      case 'thema': { const th = themaNamen(rij.themas, 3); return th.length ? tr('verken.rowTheme', { themes: th.join(', ') }) : tr('verken.rowThemePlain'); }
+      // "Over politie, detectives en platteland" (een gewone opsomming)
+      case 'thema': { const th = themaNamen(rij.themas, 3); return th.length ? tr('verken.rowTheme', { themes: new Intl.ListFormat(lang, { type: 'conjunction' }).format(th) }) : tr('verken.rowThemePlain'); }
       case 'bubbel': return tr('verken.rowBubble');
       case 'dienst': {
         const d = rij.diensten || [];
@@ -454,6 +473,11 @@ export default function Verken({ app }) {
   const detailOverlay = openFilm ? (() => {
     const { light, detail } = openFilm;
     const m = detail || { poster: light.poster, vote: light.vote, votes: light.votes, plot: light.plot };
+    // Waarom deze film: dezelfde reden als op de lijstkaart ("Omdat je Yi Yi
+    // hoog waardeerde"), als er een concrete is; anders "Van buiten je lijst"
+    // (in Zoeken is bronnen een aantal scorebronnen, geen herkomst)
+    const waarom = Array.isArray(light.bronnen) ? hoofdreden(light, tr, seededOnRatings) : null;
+    const concreet = waarom && waarom !== tr('verken.viaProfile') ? waarom : null;
     // Een film van je eigen watchlist (Net binnen): de gewone filmkaart
     if (light.lijstFilm) {
       const f = light.lijstFilm;
@@ -479,7 +503,7 @@ export default function Verken({ app }) {
         </button>
         <Winner
           film={{ key: `tmdb:${light.id}`, name: light.title, year: light.year, uri: '' }}
-          meta={m} context={detail ? tr('verken.fromOutside') : tr('verken.detailsLoading')}
+          meta={m} context={detail ? concreet || tr('verken.fromOutside') : tr('verken.detailsLoading')}
           onShortlist={() => addToShortlist({ ...light, seeds: [], count: 0 })} inShortlist={shortIds.has(light.id)}
           onSkip={mode === 'voorJou' ? () => { skip(light); setOpenFilm(null); } : undefined}
           onGezien={(n) => { gezien(light, n); setOpenFilm(null); }}
@@ -504,6 +528,8 @@ export default function Verken({ app }) {
           {SORTS.map(([v, k]) => <option key={v} value={v}>{tr(k)}</option>)}
         </select>
       </div>
+      {/* de volgorde is niet strikt het getoonde percentage: zeg dat erbij */}
+      {sortAlles === 'sterkte' && lijst.length > 1 && <p className="fy-sort-uitleg">{tr('verken.sterkteUitleg')}</p>}
       {lijst.slice(0, shown).map((r, i) => (
         <RecCard
           key={r.id} r={r} i={i} uitleg={i === 0 ? 'voorjou-kaart' : undefined} sterk={taste.sterk} seededOnRatings={seededOnRatings}
@@ -516,7 +542,8 @@ export default function Verken({ app }) {
       {lijst.length > shown && (
         <button className="btn" style={{ justifyContent: 'center' }} onClick={() => setShown(shown + 12)}>{tr('verken.showMore', { count: lijst.length - shown })}</button>
       )}
-      {tmdbKey && alles && alles.type !== 'oeuvre' && alles.type !== 'maker' && (
+      {/* één knop tegelijk: eerst wat er al is, daarna pas meer uit TMDB */}
+      {tmdbKey && alles && alles.type !== 'oeuvre' && alles.type !== 'maker' && lijst.length <= shown && (
         <button className="btn" style={{ justifyContent: 'center' }} onClick={meerOphalen} disabled={meerBezig}>
           <RefreshCw size={14} className={meerBezig ? 'spin' : ''} /> {meerBezig ? tr('verken.tappingTmdb') : tr('verken.fetchMore')}
         </button>
@@ -567,7 +594,7 @@ export default function Verken({ app }) {
     if (snel) {
       return (
         <SnelBeoordelen
-          kandidaten={snelLijst} seededOnRatings={seededOnRatings}
+          kandidaten={snelLijst} seededOnRatings={seededOnRatings} tmdbKey={tmdbKey}
           onWil={addToShortlist} onNiet={(r) => skip(r, { vraag: false })} onGezien={gezien}
           onSluit={() => setSnel(false)}
         />
@@ -586,6 +613,11 @@ export default function Verken({ app }) {
     return (
       <div>
         <div className="fy-toolbar" data-uitleg="voorjou-filters">
+          {/* alleen op een telefoon: de filters ingeklapt, zodat de films hoger beginnen */}
+          <button type="button" className={`btn ghost fy-filterknop ${filterActief ? 'actief' : ''}`} onClick={() => setFiltersOpen((v) => !v)} aria-expanded={filtersOpen}>
+            <SlidersHorizontal size={14} /> {filterActief ? tr('verken.filtersN', { count: [genre, dienst, kort].filter(Boolean).length }) : tr('verken.filtersKnop')}
+          </button>
+          <div className={`fy-filters ${filtersOpen ? 'open' : ''}`}>
           <select className="field" style={{ width: 'auto' }} value={genre} onChange={(e) => setGenre(e.target.value)} aria-label={tr('verken.genreFilter')}>
             <option value="">{tr('verken.allGenres')}</option>
             {GENRES.map((g) => <option key={g.id} value={g.id}>{lang === 'nl' ? g.nl : g.en}</option>)}
@@ -602,6 +634,7 @@ export default function Verken({ app }) {
               <RefreshCw size={14} className={versLaden ? 'spin' : ''} /> {tr('verken.otherSuggestions')}
             </button>
           )}
+          </div>
           {tmdbKey && (
             <button className={`btn ghost ${maker === 'nieuw' ? 'actief' : ''}`} onClick={() => setMaker(maker === 'nieuw' ? null : 'nieuw')} aria-expanded={maker === 'nieuw'} data-uitleg="eigen-nieuw">
               <Plus size={14} /> {tr('verken.eigenNieuw')}
@@ -671,10 +704,10 @@ export default function Verken({ app }) {
         <div className="toprow">
           <div data-uitleg="voorjou-kop" data-uitleg-aantal={recs.length}>
             <h1 className="page-title">{tr('verken.title')}</h1>
-            <p className="page-sub">
+            <p className="page-sub verken-sub">
               {mode === 'zoeken'
                 ? tr('verken.searchSub')
-                : tr('verken.forYouSub', { ratings: seededOnRatings ? tr('verken.basedOnRatings') : '', count: recs.length })}
+                : tr(filterActief ? 'verken.forYouSubFilter' : 'verken.forYouSub', { ratings: seededOnRatings ? tr('verken.basedOnRatings') : '', count: (filterActief ? gefilterd : recs).length })}
             </p>
           </div>
           {shortlist.length > 0 && (
@@ -729,6 +762,7 @@ export default function Verken({ app }) {
             addToShortlist={addToShortlist} shortIds={shortIds}
             ownIdsAll={ownIdsAll} ownKeysAll={ownKeysAll} seenIds={seenIds}
             isGezien={isGezien} isBekend={isBekend} verbergGezien={verbergGezien}
+            mijnDiensten={mijnDiensten} providerIdsVoor={providerIdsVoor}
             onBewaarRij={(r) => opslaanEigen({ ...normaliseer(r), id: `e${Date.now().toString(36)}`, naam: autoNaam(r, { tr }) })}
           />
         )}
@@ -772,7 +806,8 @@ export default function Verken({ app }) {
 
         {mode === 'voorJou' && voorJou}
 
-        {skippedObjects.length > 0 && (
+        {/* wat je afwees, hoort bij Voor jou (daar wees je het af), niet bij Zoeken */}
+        {mode === 'voorJou' && skippedObjects.length > 0 && (
           <div style={{ marginTop: 22 }}>
             <button className="btn ghost" onClick={() => setShowSkipped(!showSkipped)} aria-expanded={showSkipped} data-uitleg="voorjou-afgewezen">
               <X size={14} /> {tr('verken.rejected', { count: skippedObjects.length, action: showSkipped ? tr('verken.rejHide') : tr('verken.rejShow') })}

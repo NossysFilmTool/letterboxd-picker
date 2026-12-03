@@ -305,3 +305,301 @@ describe('rondgang Programma: talen in Zoeken', () => {
     expect(pastEigen({ bronnen: ['eigen:r1'], lang: 'zh', genre_ids: [18] }, rij)).toBe(false);
   });
 });
+
+describe('Voor jou: genre en tijdperk naar voorkeur, niet naar hoeveelheid', () => {
+  beforeEach(() => { setLang('nl'); });
+
+  // Veel drama uit de jaren '10 rond je gemiddelde, een handvol horror uit de
+  // jaren '70 die je veel hoger gaf. Op de watchlist vooral drama.
+  const profiel = () => {
+    const meta = {}; const ratedFilms = []; const watchlist = [];
+    for (let i = 0; i < 30; i++) {
+      const key = `drama${i}|2015`;
+      meta[key] = { id: 1000 + i, genres: ['Drama'], votes: 5000 };
+      ratedFilms.push({ key, year: 2015, rating: i % 2 ? 3.5 : 4 });
+    }
+    for (let i = 0; i < 6; i++) {
+      const key = `horror${i}|1975`;
+      meta[key] = { id: 2000 + i, genres: ['Horror'], votes: 5000 };
+      ratedFilms.push({ key, year: 1975, rating: 5 });
+    }
+    for (let i = 0; i < 20; i++) {
+      const key = `wens${i}|2016`;
+      meta[key] = { id: 3000 + i, genres: ['Drama'], votes: 5000 };
+      watchlist.push({ key, year: 2016 });
+    }
+    return { watchlist, ratedFilms, meta };
+  };
+  const kaart = (genre, year) => ({ vote: 7.2, votes: 5000, year, lang: 'en', genres: [genre] });
+
+  it('een genre dat je vaak kijkt is nog geen voorkeur; een genre dat je hoger geeft wel', async () => {
+    const { buildTaste, matchScore } = await import('../src/lib/taste.js');
+    const taste = buildTaste(profiel());
+    // hoeveelheid: drama blijft je meest gekeken genre (Jaarboek, rijen)
+    expect(taste.genres.Drama).toBe(1);
+    // voorkeur: horror geef je hoger dan je gemiddelde, drama niet
+    expect(taste.genreVoorkeur.Horror).toBeGreaterThan(0.35);
+    expect(taste.genreVoorkeur.Drama).toBeLessThan(0.35);
+    const drama = matchScore(kaart('Drama', 2015), taste);
+    const horror = matchScore(kaart('Horror', 1975), taste);
+    const tekst = (m) => m.redenen.join(' | ');
+    expect(tekst(drama)).not.toContain('Drama past bij je hoogst beoordeelde films');
+    expect(tekst(drama)).not.toContain("jaren '10 is jouw tijdperk");
+    expect(tekst(horror)).toContain('Horror past bij je hoogst beoordeelde films');
+    expect(tekst(horror)).toContain("jaren '70 is jouw tijdperk");
+    // en dat zie je in het recept: meer genre- en tijdperkpunten voor horror
+    const pts = (m, id) => m.recept.find((c) => c.id === id).pts;
+    expect(pts(horror, 'genre')).toBeGreaterThan(pts(drama, 'genre'));
+    expect(pts(horror, 'era')).toBeGreaterThan(pts(drama, 'era'));
+    expect(horror.score).toBeGreaterThan(drama.score);
+  });
+
+  it('twee toevalstreffers maken geen voorkeur, met alleen een watchlist telt wat je bewaart', async () => {
+    const { buildTaste } = await import('../src/lib/taste.js');
+    const p = profiel();
+    p.meta['western|1960'] = { id: 4000, genres: ['Western'], votes: 5000 };
+    p.ratedFilms.push({ key: 'western|1960', year: 1960, rating: 5 });
+    const taste = buildTaste(p);
+    // één 5★-western telt, maar gedempt: minder dan zes 5★-horrorfilms
+    expect(taste.genreVoorkeur.Western).toBeGreaterThan(0);
+    expect(taste.genreVoorkeur.Western).toBeLessThan(taste.genreVoorkeur.Horror);
+    // zonder beoordelingen is er niets te vergelijken
+    const alleenWl = buildTaste({ watchlist: p.watchlist, ratedFilms: [], meta: p.meta });
+    expect(alleenWl.genreVoorkeur).toEqual(alleenWl.genres);
+    expect(alleenWl.decadeVoorkeur).toEqual(alleenWl.decades);
+  });
+
+  it('"niet mijn genre" drukt de voorkeur, en een oud geleerd model telt niet meer', async () => {
+    const { buildTaste } = await import('../src/lib/taste.js');
+    const { modelGeldig, KENMERKEN } = await import('../src/lib/kenmerken.js');
+    const p = profiel();
+    const zonder = buildTaste(p);
+    const met = buildTaste({ ...p, skipped: [1, 2, 3].map((i) => ({ id: i, reden: 'genre', genre_ids: [27] })) });
+    expect(met.genreVoorkeur.Horror).toBeLessThan(zonder.genreVoorkeur.Horror);
+    const oud = { w: KENMERKEN.map(() => 0), mu: KENMERKEN.map(() => 0), sd: KENMERKEN.map(() => 1), kenmerken: KENMERKEN.join(',') };
+    expect(modelGeldig(oud)).toBe(false);
+  });
+
+  it('Meer zoals deze: genre-overlap en je genresmaak tellen ook in het Nederlands', async () => {
+    const { smartSimilar } = await import('../src/lib/similar.js');
+    const raw = (id, title, genre_ids) => ({ id, title, release_date: '2010-01-01', poster_path: null, vote_average: 7.0, vote_count: 3000, original_language: 'en', genre_ids });
+    global.fetch = async (url) => {
+      const u = String(url);
+      // de film zonder gedeeld genre staat bovenaan bij TMDB
+      if (u.includes('/101/recommendations')) return json({ results: [raw(301, 'Musical', [10402]), raw(302, 'Komedie', [35])] });
+      if (u.includes('/keywords')) return json({ keywords: [] });
+      return json({ results: [] });
+    };
+    try {
+      const { results } = await smartSimilar({ key: 'seed|2020', name: 'Seed' }, { id: 101, genres: ['Comedy'], lang: 'en', keywords: [] },
+        { tmdbKey: 'x', taste: { genres: { Comedy: 1 }, genreVoorkeur: { Comedy: 0.8 }, themes: {} } });
+      expect(results.map((r) => r.title)).toEqual(['Komedie', 'Musical']);
+      expect(results[0].redenen).toContainEqual({ type: 'genres', genres: ['Comedy'] });
+    } finally { delete global.fetch; }
+  });
+});
+
+describe('Voor jou: de top, de rijen bij een favoriet, parels en wat steeds terugkomt', () => {
+  let id = 0;
+  const film = (extra) => ({ id: ++id, vote: 7.4, votes: 3000, year: 2012, match: 70, waarde: 1, bronnen: [], seeds: [], genre_ids: [18], ...extra });
+
+  it('de top neemt alleen films met een band met jou, en hooguit twee per favoriet of reeks', async () => {
+    const { bouwRecept } = await import('../src/lib/foryou.js');
+    const list = [];
+    // via The Godfather en Part II (één reeks) en via een andere favoriet
+    ['Godfather', 'Godfather II', 'Yi Yi'].forEach((n) => { for (let i = 0; i < 6; i++) list.push(film({ waarde: 2 - i * 0.1, bronnen: ['aanbevolen'], seeds: [n] })); });
+    // alleen via je smaakprofiel, met de hoogste match van allemaal
+    for (let i = 0; i < 6; i++) list.push(film({ match: 95, bronnen: ['profiel'], titel: 'los' }));
+    // een thema dat je deelt telt wel als band
+    for (let i = 0; i < 3; i++) list.push(film({ match: 90, bronnen: ['thema'], gedeeldeThemas: ['rouw'], titel: 'thema' }));
+    const seedFilms = [{ key: 'gf', name: 'Godfather', collectie: 230 }, { key: 'gf2', name: 'Godfather II', collectie: 230 }, { key: 'yy', name: 'Yi Yi' }];
+    const top = bouwRecept(list, { seedFilms, taste: {}, dag: 0, kalibratie: false })[0];
+    expect(top.type).toBe('top');
+    expect(top.films.some((f) => f.titel === 'los')).toBe(false);
+    expect(top.films.filter((f) => f.titel === 'thema').length).toBeGreaterThan(0);
+    const reeks = top.films.filter((f) => f.seeds[0]?.startsWith('Godfather')).length;
+    expect(reeks).toBeLessThanOrEqual(2);
+    expect(top.films.filter((f) => f.seeds[0] === 'Yi Yi').length).toBeLessThanOrEqual(2);
+    // The Godfather kreeg 4★ en staat dus niet bij de 4,5★-favorieten: de
+    // reeks telt toch als één, via de reeksen van alle bronfilms
+    const zonderDeel1 = bouwRecept(list, { seedFilms: seedFilms.slice(1), reeksen: { Godfather: 230, 'Godfather II': 230 }, taste: {}, dag: 0, kalibratie: false })[0];
+    expect(zonderDeel1.films.filter((f) => f.seeds[0]?.startsWith('Godfather')).length).toBeLessThanOrEqual(2);
+    // zonder genoeg films met een band blijft er wel een top
+    const dun = bouwRecept(list.filter((f) => f.titel === 'los').concat(list.filter((f) => f.titel === 'los').map((f) => ({ ...f, id: f.id + 1000 }))), { taste: {}, dag: 0, kalibratie: false });
+    expect(dun[0]?.type).toBe('top');
+  });
+
+  it('"Omdat je X hoog waardeerde" laat zwakke films weg, en parels zijn weinig bekend voor hun leeftijd', async () => {
+    const { bouwRecept } = await import('../src/lib/foryou.js');
+    const { isVerborgen } = await import('../src/lib/bekendheid.js');
+    const { moodTest } = await import('../src/lib/pick.js');
+    const list = [];
+    for (let i = 0; i < 6; i++) list.push(film({ bronnen: ['aanbevolen'], seeds: ['Mulholland Drive'] }));
+    list.push(film({ vote: 6.2, bronnen: ['aanbevolen'], seeds: ['Mulholland Drive'], titel: 'Rising Sun' }));
+    // vul de rest zodat er een top en een rij bij de favoriet komen
+    for (let i = 0; i < 30; i++) list.push(film({ vote: 7.8, waarde: 3, bronnen: ['aanbevolen'], seeds: [`S${i % 6}`] }));
+    const rijen = bouwRecept(list, { seedFilms: [{ key: 'md', name: 'Mulholland Drive' }], taste: {}, dag: 0, kalibratie: false });
+    const rij = rijen.find((r) => r.type === 'seed');
+    expect(rij.naam).toBe('Mulholland Drive');
+    expect(rij.films.some((f) => f.titel === 'Rising Sun')).toBe(false);
+    // Amarcord (1973, ~1.500 stemmen) en Late Spring (1949, ~700) zijn geen parel; een nieuwe film met 900 wel
+    expect(isVerborgen(1500, 1973)).toBe(false);
+    expect(isVerborgen(700, 1949)).toBe(false);
+    expect(isVerborgen(900, 2019)).toBe(true);
+    // ook de stemming "Verborgen parel" in de pot: niet alles onder de 20.000
+    const m = (votes) => ({ votes, vote: 7.8 });
+    expect(moodTest('parel', { year: 2019 }, m(15000))).toBe(false);
+    expect(moodTest('parel', { year: 2019 }, m(600))).toBe(true);
+  });
+
+  it('wat je vaak vooraan zag staan zonder er iets mee te doen, zakt langzaam en komt later terug', async () => {
+    const { noteerIndrukken, zakNaIndrukken, indrukStraf } = await import('../src/lib/foryou.js');
+    let ind = {};
+    for (let dag = 100; dag < 106; dag++) {
+      const voor = ind;
+      ind = noteerIndrukken(ind, [1], dag);
+      // twee keer op één dag telt één keer, en geeft hetzelfde object terug
+      expect(noteerIndrukken(ind, [1], dag)).toBe(ind);
+      expect(ind).not.toBe(voor);
+    }
+    expect(ind[1]).toEqual({ n: 6, dag: 105 });
+    // vandaag telt pas morgen: na zes dagen vooraan zakt hij 4 plekken
+    expect(indrukStraf(ind[1], 105)).toBe(4);
+    expect(indrukStraf(ind[1], 106)).toBe(6);
+    const films = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ id: i }));
+    expect(zakNaIndrukken(films, ind, 106).map((f) => f.id)).toEqual([2, 3, 4, 5, 6, 7, 1, 8]);
+    // nooit verder dan twaalf plekken, en na twee weken uit beeld begint hij opnieuw
+    expect(indrukStraf({ n: 40, dag: 105 }, 106)).toBe(12);
+    expect(indrukStraf(ind[1], 130)).toBe(0);
+    expect(noteerIndrukken(ind, [1], 130)[1]).toEqual({ n: 1, dag: 130 });
+    // zonder geheugen verandert er niets
+    expect(zakNaIndrukken(films, {}, 106)).toBe(films);
+  });
+});
+
+describe('Zoeken: een naam, een filmografie, onderwerpen en eerlijke aantallen', () => {
+  beforeEach(() => { cleanup(); seed(); setLang('nl'); });
+  afterEach(() => { delete global.fetch; });
+  const film = (id, title, extra = {}) => ({ id, title, release_date: '2000-01-01', poster_path: null, vote_average: 7.5, vote_count: 3000, original_language: 'zh', overview: '', genre_ids: [18], ...extra });
+
+  it('een naam opent meteen de filmografie: bekendste eerst, kleine titels ingeklapt, titels een tik verder', async () => {
+    global.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/search/movie')) return json({ total_pages: 1, results: [film(901, 'Wong Kar-wai: The Making of', { vote_count: 2 })] });
+      if (u.includes('/search/person')) return json({ results: [{ id: 12453, name: 'Wong Kar-wai', popularity: 9, known_for_department: 'Directing', known_for: [{}] }] });
+      if (u.includes('/person/12453/movie_credits')) {
+        return json({
+          crew: [
+            { ...film(1, 'Blossoms', { release_date: '2023-12-27', vote_count: 40 }), job: 'Director' },
+            { ...film(2, 'In the Mood for Love', { vote_count: 4000 }), job: 'Director' },
+            { ...film(3, 'Chungking Express', { release_date: '1994-07-14', vote_count: 2500 }), job: 'Director' },
+            { ...film(4, 'Een kortfilm', { release_date: '2021-01-01', vote_count: 4 }), job: 'Director' },
+          ],
+          cast: [{ ...film(5, 'Making of Happy Together', { vote_count: 30 }), character: 'Himself' }],
+        });
+      }
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken();
+    fireEvent.change(screen.getByLabelText('Zoek op titel of maker'), { target: { value: 'wong kar wai' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    expect(await screen.findByText('Chungking Express')).toBeTruthy();
+    const titels = () => [...document.querySelectorAll('.rec h2')].map((h) => h.textContent);
+    expect(titels()).toEqual(['In the Mood for Love', 'Chungking Express', 'Blossoms']);
+    // de kortfilm en de making-of zijn ingeklapt, niet weg
+    fireEvent.click(screen.getByText('Toon ook 2 kleine titels (kortfilms, making-ofs, weinig bekeken)'));
+    expect(titels()).toContain('Een kortfilm');
+    expect(titels()).toContain('Making of Happy Together');
+    // terug naar de titels met deze naam
+    fireEvent.click(screen.getByText('Titels met “wong kar wai” (1)'));
+    expect(titels()).toEqual(['Wong Kar-wai: The Making of']);
+  });
+
+  it('zoeken op titel met filters zeeft uit meer pagina’s en zegt hoeveel er passen', async () => {
+    const urls = [];
+    global.fetch = async (url) => {
+      const u = String(url);
+      urls.push(u);
+      if (u.includes('/search/movie')) {
+        const p = +new URL(u).searchParams.get('page') || 1;
+        return json({ total_pages: 4, results: [film(100 + p, `Noir ${p}`, { release_date: p === 3 ? '1946-01-01' : '2015-01-01', original_language: 'en' })] });
+      }
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken({ filters: true });
+    fireEvent.change(screen.getByLabelText('Zoek op titel of maker'), { target: { value: 'noir' } });
+    fireEvent.change(screen.getByLabelText('Jaar van'), { target: { value: '1940' } });
+    fireEvent.change(screen.getByLabelText('Jaar tot'), { target: { value: '1949' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    expect(await screen.findByText('Noir 3')).toBeTruthy();
+    expect(urls.filter((u) => u.includes('/search/movie')).length).toBe(4);
+    expect(document.body.textContent).toContain('1 van de 4 titels passen bij je filters');
+  });
+
+  it('onderwerp in het Nederlands, kort, streaming en beste match gaan mee naar TMDB', async () => {
+    const urls = [];
+    global.fetch = async (url) => {
+      const u = String(url);
+      urls.push(u);
+      if (u.includes('/search/keyword')) {
+        const q = new URL(u).searchParams.get('query');
+        return json({ results: q === 'grief' ? [{ id: 10303, name: 'grief' }] : q === 'mourning' ? [{ id: 2, name: 'mourning' }] : [{ id: 3, name: 'rouwen' }] });
+      }
+      if (u.includes('/discover/movie')) return json({ total_pages: 1, total_results: 2, results: [film(7, 'Drive My Car', { vote_average: 7.6 }), film(8, 'Manchester by the Sea', { vote_average: 7.5 })] });
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken({ filters: true });
+    fireEvent.change(screen.getByLabelText('Onderwerp'), { target: { value: 'rouw' } });
+    fireEvent.click(screen.getByText('Zoek onderwerp'));
+    // de vertaling staat vooraan, met het Engels erbij
+    const eerste = await screen.findByText('rouw (grief)');
+    fireEvent.click(eerste);
+    // grief en mourning heten allebei rouw: samen één keer in de kop
+    fireEvent.change(screen.getByLabelText('Onderwerp'), { target: { value: 'rouw' } });
+    fireEvent.click(screen.getByText('Zoek onderwerp'));
+    fireEvent.click(await screen.findByText('rouw (mourning)'));
+    fireEvent.change(screen.getByLabelText('Speelduur'), { target: { value: 'max105' } });
+    fireEvent.change(screen.getByLabelText('Streaming'), { target: { value: '*' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    expect(await screen.findByText('Drive My Car')).toBeTruthy();
+    const q = new URL(urls.find((u) => u.includes('/discover/movie'))).searchParams;
+    expect(q.get('with_keywords')).toBe('10303|2');
+    expect(q.get('with_runtime.lte')).toBe('105');
+    expect(q.get('with_runtime.gte')).toBe('60');
+    expect(q.get('with_watch_monetization_types')).toBe('flatrate');
+    expect(q.get('with_watch_providers')).toBeNull();
+    expect(document.body.textContent).toContain('over rouw');
+    expect(document.body.textContent).not.toContain('rouw en rouw');
+  });
+
+  it('een minimumscore die na het ophalen zeeft, staat eerlijk in het aantal', async () => {
+    global.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/discover/movie')) {
+        return json({ total_pages: 1, total_results: 3, results: [film(11, 'Sterk', { vote_average: 8.1 }), film(12, 'Middel', { vote_average: 7.2 }), film(13, 'Zwak', { vote_average: 7.0 })] });
+      }
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken({ filters: true });
+    fireEvent.change(screen.getByLabelText('Minimale score'), { target: { value: '7.5' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    expect(await screen.findByText('Sterk')).toBeTruthy();
+    expect(document.body.textContent).toContain('hier 1 van de 3 na je eigen filters');
+  });
+
+  it('"rouw" vindt grief en mourning, "een kraak" heist', async () => {
+    const { engelsVoor } = await import('../src/lib/trefwoorden.js');
+    expect(engelsVoor('rouw')).toEqual(['grief', 'mourning']);
+    expect(engelsVoor('kraak')).toEqual(['heist']);
+    expect(engelsVoor('de ruimte')).toEqual(['space', 'outer space']);
+    expect(engelsVoor('xy')).toEqual([]);
+  });
+});

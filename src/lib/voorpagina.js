@@ -40,9 +40,12 @@ const enGenre = (naam) => GENRES.find((g) => g.en === naam || g.nl === naam);
 export function smaakVan(m, taste) {
   if (!m || !taste?.genres) return null;
   const { score } = matchScore({ vote: betrouwbaarCijfer(m), votes: m.votes, year: m.year, lang: m.lang, genres: m.genres, keywords: m.keywords }, taste);
-  const genre = (m.genres || []).find((g) => (taste.genres[g] ?? 0) > 0.35);
+  // dezelfde maat als de redenen bij het matchpercentage (taste.js)
+  const gKaart = taste.genreVoorkeur || taste.genres;
+  const dKaart = taste.decadeVoorkeur || taste.decades || {};
+  const genre = (m.genres || []).find((g) => (gKaart[g] ?? 0) > 0.35);
   const decennium = m.year ? Math.floor(m.year / 10) * 10 : null;
-  const tijd = decennium != null && (taste.decades?.[decennium] ?? 0) > 0.35;
+  const tijd = decennium != null && (dKaart[decennium] ?? 0) > 0.35;
   return {
     pct: score,
     genre: genre ? genreLabel(enGenre(genre)) || genre : null,

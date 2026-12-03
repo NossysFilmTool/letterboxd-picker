@@ -19,6 +19,11 @@ const WEG_BEWAREN = 30 * DAG;
 const zelfde = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));
 
 // De bijgewerkte filmdata voor één film (oud: vorige versie, nieuw: de nieuwe)
+// Een dienst om uit te kiezen: geen kinder-, winkel- of kanaalvariant van
+// een dienst die er al staat ("MUBI Amazon Channel" naast MUBI), en niet
+// JustWatch's eigen gratis kanaal
+export const echteDienst = (naam) => !/kids|store|channel|justwatch/i.test(naam || '');
+
 export function aanbodSinds(oud, nieuw, nu = Date.now()) {
   if (!nieuw || !Array.isArray(nieuw.flat)) return nieuw;
   const flat = nieuw.flat;

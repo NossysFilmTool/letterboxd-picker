@@ -1,6 +1,7 @@
 import { beoordeelCijfer } from './opgeblazen.js';
 import { decimaal } from './i18n.js';
 import { SCORE } from './merk.js';
+import { isVerborgen } from './bekendheid.js';
 
 export const MOODS = [
   { id: 'kort' }, { id: 'topper' }, { id: 'parel' }, { id: 'klassieker' }, { id: 'vers' },
@@ -11,7 +12,8 @@ export function moodTest(moodId, film, m) {
   switch (moodId) {
     case 'kort': return !!(m && m.runtime && m.runtime <= 105);
     case 'topper': return !!(ns && ns >= 7.4);
-    case 'parel': return !!(ns && ns >= 7.0 && m.votes > 50 && m.votes < 20000);
+    // weinig stemmen voor zijn leeftijd (lib/bekendheid.js), niet alles onder de 20.000
+    case 'parel': return !!(ns && ns >= 7.0 && m.votes > 50 && isVerborgen(m.votes, film.year));
     case 'klassieker': return !!(film.year && film.year < 1990);
     case 'vers': return !!(film.year && film.year >= 2020);
     default: return true;
