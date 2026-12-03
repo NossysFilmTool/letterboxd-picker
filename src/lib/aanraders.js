@@ -37,7 +37,8 @@
 // Een beetje toeval zorgt dat twee avonden niet hetzelfde aanbieden als het
 // verschil klein is.
 import { GENRES, discover, fetchDetailById } from './tmdb.js';
-import { opgeblazenReden, beoordeelCijfer, vraagImdb, vroegCijfer } from './opgeblazen.js';
+import { beoordeelCijfer, vraagImdb, onzeker } from './opgeblazen.js';
+import { bijgestuurd } from './bijsturen.js';
 import { filterPot, metStandaard } from './avondFilters.js';
 import { appScore } from './pick.js';
 import { matchScore } from './taste.js';
@@ -323,13 +324,15 @@ export async function zoekAanraders({
   // Een voorselectie op wat we al weten, dan de volledige filmdata ophalen.
   // De smaak telt hier half: zonder trefwoorden is de match nog grof.
   const smaakVan = (film, vote, deel) => (smaak ? (matchScore({ ...film, vote }, smaak).score - 50) / deel : 0);
+  // Het TMDB-cijfer bijgestuurd (lib/bijsturen.js), zoals straks met de filmdata
+  const cijferVan = (k) => bijgestuurd(k) ?? k.vote;
   const voor = [...kandidaten.values()]
-    .filter((k) => k.bewaard || ((k.votes || 0) >= MIN_STEMMEN && (k.vote || 0) >= MIN_CIJFER))
+    .filter((k) => k.bewaard || ((k.votes || 0) >= MIN_STEMMEN && (cijferVan(k) || 0) >= MIN_CIJFER))
     .filter((k) => !k.genre_ids?.length || pastGenre(k.genre_ids))
     .map((k) => {
       const g = k.genre_ids || [];
-      const v = zaalCijfer(k.vote, k.votes) + aanbevolen(k, anti.get(k.id)) + 0.5 * pastBijStemmen(g, stemDeel)
-        + 0.5 * gemiddeld(g, tafelDeel) + smaakVan(k, k.vote, 60) + bekendheid(k.votes) + eerderGetoond(getoond, k.id, nu) + rnd() * 0.4;
+      const v = zaalCijfer(cijferVan(k), k.votes) + aanbevolen(k, anti.get(k.id)) + 0.5 * pastBijStemmen(g, stemDeel)
+        + 0.5 * gemiddeld(g, tafelDeel) + smaakVan(k, cijferVan(k), 60) + bekendheid(k.votes) + eerderGetoond(getoond, k.id, nu) + rnd() * 0.4;
       return { k, v };
     })
     .sort((a, b) => b.v - a.v);
@@ -339,8 +342,8 @@ export async function zoekAanraders({
 
   // De volledige score, met de filmdata
   const mijn = new Set(diensten);
-  // De tweede mening (IMDb): uit de cache, of voor een verdacht cijfer (of
-  // een hoog cijfer van weinig stemmen) gevraagd als dat kan
+  // De tweede mening (IMDb): uit de cache, of voor een onzeker cijfer
+  // gevraagd als dat kan
   const meningVoor = async (m) => {
     if (!m?.id) return null;
     const d = details?.[m.id];
@@ -354,11 +357,10 @@ export async function zoekAanraders({
     const genres = genreIds(m.genres);
     if (genres.length ? !pastGenre(genres) : ids.length) return null;
     if (m.collectie && weg.reeksen.has(m.collectie)) return null;
-    // Een verdacht cijfer telt alleen met een tweede mening (IMDb) die het
-    // bevestigt of een lager cijfer geeft om mee te rekenen. En ligt IMDb
-    // ver onder TMDB, dan telt IMDb (ook zonder signaal). Een hoog cijfer
-    // van weinig stemmen bij een nieuwe film (vroeg) ook alleen met IMDb
-    if ((opgeblazenReden(m) || vroegCijfer(m)) && mening?.imdb == null) return null;
+    // Een onzeker cijfer (lib/opgeblazen.js) telt alleen met een tweede
+    // mening (IMDb) die het bevestigt of rechtzet. Anders rekent de zaal met
+    // het bijgestuurde cijfer, of met IMDb en Metacritic erbij als die er zijn
+    if (onzeker(m) && mening?.imdb == null) return null;
     const oordeel = beoordeelCijfer({ ...m, imdb: mening?.imdb ?? null, mc: mening?.mc ?? null });
     if (oordeel.cijfer == null) return null;
     const cijfer = oordeel.cijfer;

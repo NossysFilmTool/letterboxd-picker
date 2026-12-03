@@ -178,9 +178,9 @@ export default function Verken({ app }) {
     sorteerOpSterkte(recs.filter(degelijk)).slice(0, filterActief ? 150 : 60).forEach((f) => ids.add(f.id));
     // thema-vondsten: pas met trefwoorden blijkt of ze echt je thema's delen
     recs.filter((f) => f.bronnen.includes('thema')).slice(0, 40).forEach((f) => ids.add(f.id));
-    // een hoog cijfer van weinig stemmen dat nog niet meetelt (lib/opgeblazen.js):
-    // met OMDb kan IMDb het alsnog bevestigen, dus die details ook
-    if (app.omdbKeys?.length) sorteerOpSterkte(recs.filter((f) => f.weinig && degelijk(f))).slice(0, 20).forEach((f) => ids.add(f.id));
+    // een onzeker cijfer dat nog niet meetelt (lib/opgeblazen.js): met OMDb
+    // kan IMDb het alsnog bevestigen, dus die details ook
+    if (app.omdbKeys?.length) sorteerOpSterkte(recs.filter((f) => f.onbetrouwbaar && degelijk(f))).slice(0, 20).forEach((f) => ids.add(f.id));
     rijen.forEach((rij) => rij.films.slice(0, RAAM).forEach((f) => ids.add(f.id)));
     // eigen rijen: ook films die (nog) niet door hun filters komen, want een
     // filter op looptijd of dienst kan pas oordelen met details

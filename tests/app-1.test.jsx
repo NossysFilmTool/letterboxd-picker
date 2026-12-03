@@ -986,96 +986,89 @@ describe('V2 smoke (1/4)', () => {
     expect(parseInt(rood.slice(1, 3), 16)).toBeGreaterThan(parseInt(rood.slice(5, 7), 16));
   });
 
-  it('opgeblazen cijfers: fans en bots herkend, kleine arthousefilms niet', async () => {
-    const { opgeblazenReden } = await import('../src/lib/opgeblazen.js');
-    // gemeten op TMDB (november 2026)
-    expect(opgeblazenReden({ vote: 8.4, votes: 2485, lijsten: 134, bios: false })).toBe('streaming'); // Gabriel's Inferno
-    expect(opgeblazenReden({ vote: 8.3, votes: 1569, lijsten: 76, bios: true })).toBe('lijsten'); // deel II
-    expect(opgeblazenReden({ vote: 9.9, votes: 143, lijsten: 9, bios: true })).toBe('onmogelijk'); // The Way to the Heart
-    expect(opgeblazenReden({ vote: 9.9, votes: 143 })).toBe('onmogelijk'); // ook zonder details
-    expect(opgeblazenReden({ vote: 8.04, votes: 2974, lijsten: 228, bios: false })).toBe('streaming'); // Purple Hearts
-    // goede films, ook kleine en streaming-only: niet geraakt
-    expect(opgeblazenReden({ vote: 7.6, votes: 2041, lijsten: 302, bios: true })).toBeNull(); // Aftersun
-    expect(opgeblazenReden({ vote: 8.3, votes: 523, lijsten: 50, bios: true })).toBeNull(); // Radical
-    expect(opgeblazenReden({ vote: 7.8, votes: 4275, lijsten: 407, bios: false })).toBeNull(); // Finch (Apple TV+)
-    expect(opgeblazenReden({ vote: 7.2, votes: 196, lijsten: 24, bios: true })).toBeNull(); // The Blue Caftan
-    expect(opgeblazenReden({ vote: 8.5, votes: 37242, lijsten: 3139, bios: true })).toBeNull(); // The Dark Knight
-    // zonder details weten we het (nog) niet
-    expect(opgeblazenReden({ vote: 8.4, votes: 2485 })).toBeNull();
+  it('bijsturen: het TMDB-cijfer naar wat filmliefhebbers elders geven', async () => {
+    const { bijgestuurd, opblazing, onzeker } = await import('../src/lib/bijsturen.js');
+    const NU = 2026 + 10.5 / 12; // half november 2026, toen het onderzoek liep
+    // gemeten op TMDB (november 2026), met IMDb als meetlat erachter
+    const succubus = { vote: 8.269, votes: 281, year: 2024, lang: 'en', genres: ['Horror', 'Thriller'] }; // IMDb 4,7
+    const colony = { vote: 8.2, votes: 1659, year: 2026, lang: 'ko', genres: ['Horror', 'Action', 'Science Fiction'] }; // IMDb 6,5
+    const aftersun = { vote: 7.7, votes: 2069, year: 2022, lang: 'en', genres: ['Drama'] }; // IMDb 7,6
+    const godfather = { vote: 8.689, votes: 24082, year: 1972, lang: 'en', genres: ['Drama', 'Crime'] }; // IMDb 9,2
+    const parasite = { vote: 8.488, votes: 21812, year: 2019, lang: 'ko', genre_ids: [35, 53, 18] }; // IMDb 8,5
+    expect([succubus, colony, aftersun, godfather, parasite].map((f) => bijgestuurd(f, NU))).toEqual([7.3, 7.1, 7.5, 9.0, 8.4]);
+    // de opgeblazen cijfers zakken het hardst en zijn onzeker; de rest niet
+    expect([succubus, colony, aftersun, godfather, parasite].map((f) => onzeker(f, NU))).toEqual([true, true, false, false, false]);
+    // oude films met heel veel stemmen staan op TMDB eerder te laag
+    expect(opblazing(godfather, NU)).toBeLessThan(0);
+    // zelfde film, andere taal of genre: Spaans hoger, documentaire lager
+    const film = { vote: 7.5, votes: 800, year: 2015, lang: 'en', genre_ids: [35] };
+    expect(bijgestuurd(film, NU)).toBe(7.4);
+    expect(bijgestuurd({ ...film, lang: 'es' }, NU)).toBe(6.8);
+    expect(bijgestuurd({ ...film, genre_ids: [99] }, NU)).toBe(7.9);
+    // Nederlandse genrenamen tellen ook
+    expect(bijgestuurd({ ...film, genre_ids: [], genres: ['Documentaire'] }, NU)).toBe(7.9);
+    // nieuw en weinig stemmen: hoe nieuwer, hoe meer eraf
+    const nieuw = { vote: 7.5, votes: 1500, lang: 'en', genre_ids: [35] };
+    expect(bijgestuurd({ ...nieuw, year: 2026 }, NU)).toBeLessThan(bijgestuurd({ ...nieuw, year: 2021 }, NU));
+    expect(bijgestuurd({ ...nieuw, year: 2021 }, NU)).toBeLessThan(bijgestuurd({ ...nieuw, year: 2001 }, NU));
+    // zonder cijfer of stemmen valt er niets bij te sturen
+    expect(bijgestuurd({ vote: null, votes: 10 }, NU)).toBeNull();
+    expect(bijgestuurd({ vote: 7, votes: 0 }, NU)).toBe(7);
+    expect(onzeker({ vote: null }, NU)).toBe(false);
   });
 
-  it('opgeblazen cijfers: een mild TMDB-publiek (mainstream-romance) telt alleen met een tweede mening', async () => {
-    const { opgeblazenReden, beoordeelCijfer } = await import('../src/lib/opgeblazen.js');
+  it('onzeker: een grote correctie of een signaal, en IMDb als tweede mening', async () => {
+    const { signaal, onzeker, beoordeelCijfer } = await import('../src/lib/opgeblazen.js');
+    const { bijgestuurd } = await import('../src/lib/bijsturen.js');
     const { appScore } = await import('../src/lib/pick.js');
-    const signaal = ([, vote, votes, lijsten]) => opgeblazenReden({ vote, votes, lijsten, bios: true });
-    // gemeten op TMDB (november 2026): [titel, cijfer, stemmen, lijsten]
-    const romances = [
-      ['The Best of Me', 7.48, 2775, 173], ['Midnight Sun', 7.8, 3587, 193], ['Love, Rosie', 7.8, 6621, 309],
-      ['If I Stay', 7.3, 4379, 213], ['Everything, Everything', 7.24, 3783, 146], ['The Last Song', 7.23, 3430, 210],
-      ['The Choice', 7.2, 1999, 138], ['Through My Window', 7.3, 3397, 121],
-    ];
-    expect(romances.map((r) => [r[0], signaal(r)])).toEqual(romances.map((r) => [r[0], 'publiek']));
-    // veertig goede films met evenveel stemmen, ook romantische: geen enkele geraakt
-    const goed = [
-      ['Aftersun', 7.7, 2044, 302], ['First Cow', 7.03, 569, 160], ['Close', 7.8, 1096, 143], ['Past Lives', 7.69, 2545, 367],
-      ['Paterson', 7.1, 2151, 219], ['Columbus', 7.1, 517, 109], ['Certified Copy', 7.0, 470, 93], ['Shoplifters', 7.8, 2412, 275],
-      ['Drive My Car', 7.43, 1593, 243], ['Petite Maman', 7.1, 491, 97], ['The Worst Person in the World', 7.44, 2028, 275],
-      ['Cold War', 7.4, 1643, 175], ['Phantom Thread', 7.3, 3913, 479], ['Carol', 7.49, 4073, 405], ['Blue Valentine', 7.0, 3663, 368],
-      ['Before Sunrise', 8.0, 4962, 572], ['Before Midnight', 7.5, 2842, 378], ['Lost in Translation', 7.38, 8427, 776],
-      ['Her', 7.83, 15817, 1121], ['Call Me by Your Name', 8.07, 13042, 691], ['About Time', 7.9, 9642, 801],
-      ['Anatomy of a Fall', 7.5, 3569, 372], ['The Zone of Interest', 7.01, 2824, 372], ['Perfect Days', 7.8, 2155, 245],
-      ['Leave No Trace', 6.8, 1435, 237], ['Never Rarely Sometimes Always', 7.1, 612, 116], ['The Florida Project', 7.42, 3232, 395],
-      ['Moonlight', 7.35, 7758, 767], ['Lady Bird', 7.25, 9260, 671], ['Portrait of a Lady on Fire', 8.1, 3101, 436],
-      ['Atonement', 7.6, 4902, 612], ['The Fault in Our Stars', 7.59, 11771, 582], ['Pride & Prejudice', 8.05, 9060, 652],
-      ['In the Mood for Love', 8.09, 3457, 450], ['Happy Together', 7.6, 845, 156], ['Fallen Leaves', 7.11, 793, 72],
-      ['Minari', 7.35, 2058, 302], ['Nomadland', 7.16, 3523, 412], ['Still Walking', 7.79, 477, 110], ['After Yang', 6.4, 558, 144],
-    ];
-    expect(goed.filter((r) => signaal(r)).map((r) => r[0])).toEqual([]);
+    // de drie signalen die na het bijsturen nog vaker mis zijn (gemeten op TMDB, november 2026)
+    expect(signaal({ vote: 8.4, votes: 2485, lijsten: 134, bios: false })).toBe('streaming'); // Gabriel's Inferno
+    expect(signaal({ vote: 8.3, votes: 1569, lijsten: 76, bios: true })).toBe('lijsten'); // deel II
+    expect(signaal({ vote: 9.9, votes: 143, lijsten: 9, bios: true })).toBe('onmogelijk'); // The Way to the Heart
+    expect(signaal({ vote: 9.9, votes: 143 })).toBe('onmogelijk'); // ook zonder details
+    expect(signaal({ vote: 8.04, votes: 2974, lijsten: 228, bios: false })).toBe('streaming'); // Purple Hearts
+    // goede films, ook kleine en streaming-only: geen signaal
+    expect(signaal({ vote: 7.6, votes: 2041, lijsten: 302, bios: true })).toBeNull(); // Aftersun
+    expect(signaal({ vote: 8.3, votes: 523, lijsten: 50, bios: true })).toBeNull(); // Radical
+    expect(signaal({ vote: 7.8, votes: 4275, lijsten: 407, bios: false })).toBeNull(); // Finch (Apple TV+)
+    expect(signaal({ vote: 8.5, votes: 37242, lijsten: 3139, bios: true })).toBeNull(); // The Dark Knight
+    expect(signaal({ vote: 8.4, votes: 2485 })).toBeNull(); // zonder details weten we het niet
 
-    const bestOfMe = { vote: 7.48, votes: 2775, lijsten: 173, bios: true };
-    // zonder tweede mening verandert er niets: een vermoeden is geen bewijs
-    expect(beoordeelCijfer(bestOfMe)).toEqual({ opgeblazen: null, cijfer: 7.48, bevestigd: false });
-    // IMDb 6,7 en Metacritic 29 (op dezelfde schaal 5,3): samen 6,0
-    expect(beoordeelCijfer({ ...bestOfMe, imdb: 6.7, mc: 29 })).toEqual({ opgeblazen: 'publiek', cijfer: 6.0, bevestigd: false });
-    expect(beoordeelCijfer({ ...bestOfMe, ext: { imdb: 6.7, mc: 29 } }).cijfer).toBe(6.0); // uit een filmkaart
-    expect(beoordeelCijfer({ ...bestOfMe, imdb: 6.7 }).cijfer).toBe(6.7); // alleen IMDb bekend
-    // IMDb en critici dicht bij TMDB: het cijfer staat
-    expect(beoordeelCijfer({ ...bestOfMe, imdb: 7.3, mc: 74 })).toEqual({ opgeblazen: null, cijfer: 7.48, bevestigd: true });
-    // in een verdachte reeks zonder tweede mening: onbetrouwbaar, zoals voorheen
-    expect(beoordeelCijfer(bestOfMe, { reeksVerdacht: true })).toMatchObject({ opgeblazen: 'reeks', cijfer: null });
-    // de ShutterScore laat het milde TMDB-cijfer weg
-    const metTmdb = appScore({ vote: 7.48, votes: 2775, ext: { imdb: 6.7, mc: 29 } });
-    expect(appScore({ ...bestOfMe, ext: { imdb: 6.7, mc: 29 } })).toBeLessThan(metTmdb);
+    // Gabriel's Inferno III: bijgestuurd nog een 8, maar het signaal maakt hem onzeker
+    const inferno = { vote: 8.3, votes: 1093, year: 2020, lang: 'en', genre_ids: [18, 10749], lijsten: 74, bios: false };
+    expect(onzeker(inferno)).toBe(true);
+    // zonder IMDb: het bijgestuurde cijfer, ongetoetst
+    expect(beoordeelCijfer(inferno)).toMatchObject({ cijfer: bijgestuurd(inferno), tmdb: bijgestuurd(inferno), telt: true, opgeblazen: null, ongetoetst: true });
+    // IMDb een punt of meer lager: TMDB telt niet mee, IMDb wel
+    expect(beoordeelCijfer({ ...inferno, imdb: 6.5 })).toMatchObject({ cijfer: 6.5, telt: false, opgeblazen: 'oneens', ongetoetst: false });
+    expect(appScore({ ...inferno, ext: { imdb: 6.5 } })).toBe(6.5);
+    // IMDb bevestigt: het gemiddelde, bevestigd
+    const bajo = { vote: 8.0, votes: 378, year: 2020, lang: 'es', genre_ids: [18], lijsten: 60, bios: true };
+    expect(onzeker(bajo)).toBe(true); // Spaanstalig, weinig stemmen
+    expect(beoordeelCijfer({ ...bajo, imdb: 7.6 })).toMatchObject({ cijfer: 7.3, telt: true, opgeblazen: null, bevestigd: true });
+    // Metacritic telt mee in dezelfde schaal: The Best of Me (IMDb 6,7, Metacritic 29)
+    const bestOfMe = { vote: 7.48, votes: 2775, year: 2014, lang: 'en', genre_ids: [18, 10749], lijsten: 173, bios: true };
+    expect(onzeker(bestOfMe)).toBe(false);
+    expect(beoordeelCijfer({ ...bestOfMe, imdb: 6.7, mc: 29 }).cijfer).toBe(6.5);
+    expect(beoordeelCijfer({ ...bestOfMe, ext: { imdb: 6.7, mc: 29 } }).cijfer).toBe(6.5); // uit een filmkaart
+    // een reeks die verdacht is maakt elk deel onzeker tot IMDb het bevestigt
+    expect(beoordeelCijfer(bestOfMe, { reeksVerdacht: true }).ongetoetst).toBe(true);
+    expect(beoordeelCijfer({ ...bestOfMe, imdb: 7.3 }, { reeksVerdacht: true }).bevestigd).toBe(true);
+    // de meetlat kan het bijsturen uitzetten: dan het kale cijfer, en alleen de signalen
+    expect(beoordeelCijfer(bajo, { bijsturen: false })).toMatchObject({ cijfer: 8.0, ongetoetst: false });
+    expect(beoordeelCijfer(inferno, { bijsturen: false })).toMatchObject({ cijfer: 8.3, ongetoetst: true });
+    // alleen IMDb, geen TMDB-cijfer
+    expect(beoordeelCijfer({ vote: null, ext: { imdb: 7.1 } }).cijfer).toBe(7.1);
+    expect(beoordeelCijfer({}).cijfer).toBeNull();
   });
 
-  it('opgeblazen cijfers: een 8 van een handvol stemmen, en IMDb die het er niet mee eens is', async () => {
-    const { opgeblazenReden, beoordeelCijfer } = await import('../src/lib/opgeblazen.js');
-    const { appScore } = await import('../src/lib/pick.js');
-    const { scoorKandidaten, bepaalSeeds } = await import('../src/lib/kandidaten.js');
+  it('Voor jou rekent met het bijgestuurde cijfer, en een onzeker cijfer telt pas met IMDb', async () => {
+    const { scoorKandidaten, bepaalSeeds, DETAIL_VERSIE } = await import('../src/lib/kandidaten.js');
     const { buildTaste } = await import('../src/lib/taste.js');
-    // A Tooth Fairy Tale (2025): lijsten en bioscoop zien er normaal uit
-    const tandenfee = { vote: 8.5, votes: 67, lijsten: 21, bios: true };
-    expect(opgeblazenReden(tandenfee)).toBe('weinig');
-    // Zonder tweede mening een vermoeden: op je eigen lijst blijft het cijfer
-    expect(beoordeelCijfer(tandenfee)).toMatchObject({ opgeblazen: null, cijfer: 8.5, ongetoetst: true });
-    expect(appScore(tandenfee)).toBe(8.5);
-    // Met IMDb telt IMDb, ook in de ShutterScore
-    expect(beoordeelCijfer({ ...tandenfee, imdb: 5.2 })).toMatchObject({ opgeblazen: 'weinig', cijfer: 5.2 });
-    expect(appScore({ ...tandenfee, ext: { imdb: 5.2 } })).toBe(5.2);
-    // Een echte kleine film: IMDb bevestigt, het cijfer staat
-    expect(beoordeelCijfer({ vote: 8.1, votes: 62, imdb: 7.6 })).toMatchObject({ opgeblazen: null, cijfer: 8.1, bevestigd: true });
-    // Onder de 8, of vanaf 100 stemmen: geen signaal
-    expect(opgeblazenReden({ vote: 7.9, votes: 40 })).toBeNull();
-    expect(opgeblazenReden({ vote: 8.2, votes: 120, lijsten: 40, bios: true })).toBeNull();
-    // Oneens: IMDb anderhalve punt of meer lager, bij minder dan 1000 stemmen
-    expect(beoordeelCijfer({ vote: 7.8, votes: 500, imdb: 6.1 })).toMatchObject({ opgeblazen: 'oneens', cijfer: 6.1 });
-    expect(appScore({ vote: 7.8, votes: 500, ext: { imdb: 6.1 } })).toBe(6.1);
-    expect(beoordeelCijfer({ vote: 7.8, votes: 500, imdb: 6.5 }).opgeblazen).toBeNull(); // 1,3: een verschil van smaak
-    // Bij veel stemmen is TMDB zelf betrouwbaar (een laag IMDb kan een actie tegen de film zijn)
-    expect(beoordeelCijfer({ vote: 7.0, votes: 12000, imdb: 4.9 }).opgeblazen).toBeNull();
-
-    // Voor jou: de film blijft, maar zonder IMDb geeft het cijfer geen voorsprong
-    const f = (id, title, vote, votes) => ({ id, title, year: 2024, vote, votes, genre_ids: [18] });
+    const { bijgestuurd } = await import('../src/lib/bijsturen.js');
+    const jaar = new Date().getFullYear() - 1;
+    // A Tooth Fairy Tale: een 8,5 van 67 stemmen, IMDb 5,2
+    const f = (id, title, vote, votes) => ({ id, title, year: jaar, lang: 'en', vote, votes, genre_ids: [18] });
     const meta = {
       'a|2000': { id: 1, genres: ['Drama'], recs: [f(20, 'Tandenfee', 8.5, 67), f(21, 'Kleine Parel', 8.1, 62), f(22, 'Gewoon', 7.2, 3000)] },
       'b|2001': { id: 2, genres: ['Drama'], recs: [] },
@@ -1084,64 +1077,52 @@ describe('V2 smoke (1/4)', () => {
     const ratedFilms = [{ key: 'a|2000', name: 'A', year: 2000, rating: 5 }, { key: 'b|2001', name: 'B', year: 2001, rating: 4.5 }, { key: 'c|2002', name: 'C', year: 2002, rating: 4.5 }];
     const basis = { watchlist: [], meta, ratedFilms, seeds: bepaalSeeds({ watchlist: [], ratedFilms, meta }), regisseurs: [], taste: buildTaste({ watchlist: [], ratedFilms, meta }), uitleg: (k) => k };
     const zonder = Object.fromEntries(scoorKandidaten(basis).recs.map((r) => [r.title, r]));
-    expect(zonder.Tandenfee).toMatchObject({ onbetrouwbaar: true, weinig: true });
-    expect(zonder.Tandenfee.redenen).toContain('verken.weinigUitleg');
-    expect(zonder['Kleine Parel'].onbetrouwbaar).toBe(true);
+    // zonder IMDb: de tandenfee is onzeker en krijgt geen voorsprong
+    expect(zonder.Tandenfee).toMatchObject({ onbetrouwbaar: true, tmdbVote: 8.5 });
+    expect(zonder.Tandenfee.redenen).toContain('verken.onzekerUitleg');
+    // de rest rekent met het bijgestuurde cijfer; het kale cijfer blijft bewaard
     expect(zonder.Gewoon.onbetrouwbaar).toBeUndefined();
-    // Met IMDb: de parel telt weer volledig, de tandenfee met zijn IMDb-cijfer
-    const det = (extra) => ({ v: 3, regio: 'NL', at: Date.now(), runtime: 90, flat: [], lijsten: 21, bios: true, ...extra });
+    expect(zonder.Gewoon).toMatchObject({ vote: bijgestuurd(f(0, '', 7.2, 3000)), tmdbVote: 7.2 });
+    expect(zonder.Gewoon.vote).toBeLessThan(7.2);
+    // met IMDb: de tandenfee rekent met IMDb, de parel met het gemiddelde
+    const det = (extra) => ({ v: DETAIL_VERSIE, regio: 'NL', at: Date.now(), runtime: 90, flat: [], lijsten: 21, bios: true, ...extra });
     const met = Object.fromEntries(scoorKandidaten({ ...basis, details: { 20: det({ imdb: 5.2 }), 21: det({ imdb: 7.6 }) } }).recs.map((r) => [r.title, r]));
-    expect(met.Tandenfee).toMatchObject({ opgeblazen: 'weinig', vote: 5.2, tmdbVote: 8.5 });
+    expect(met.Tandenfee).toMatchObject({ opgeblazen: 'oneens', vote: 5.2, tmdbVote: 8.5 });
+    expect(met.Tandenfee.onbetrouwbaar).toBeUndefined();
+    expect(met.Tandenfee.match).toBeLessThan(zonder.Tandenfee.match);
     expect(met['Kleine Parel'].onbetrouwbaar).toBeUndefined();
-    expect(met['Kleine Parel'].vote).toBe(8.1);
-    expect(met['Kleine Parel'].match).toBeGreaterThan(zonder['Kleine Parel'].match);
+    expect(met['Kleine Parel'].vote).toBe(Math.round(((bijgestuurd(f(0, '', 8.1, 62)) + 7.6) / 2) * 10) / 10);
   });
 
-  it('opgeblazen cijfers: Voor jou rekent met IMDb en critici, en een filmkaart zegt het eerlijk', async () => {
-    const { scoorKandidaten, bepaalSeeds } = await import('../src/lib/kandidaten.js');
-    const { buildTaste } = await import('../src/lib/taste.js');
-    const { degelijk } = await import('../src/lib/foryou.js');
-    const f = (id, title) => ({ id, title, year: 2014, vote: 7.48, votes: 2775, genre_ids: [18, 10749] });
-    const meta = {
-      'a|2000': { id: 1, genres: ['Drama'], recs: [f(20, 'Met mening'), f(21, 'Zonder mening')] },
-      'b|2001': { id: 2, genres: ['Drama'], recs: [] },
-      'c|2002': { id: 3, genres: ['Drama'], recs: [] },
-    };
-    const ratedFilms = [
-      { key: 'a|2000', name: 'A', year: 2000, rating: 5 }, { key: 'b|2001', name: 'B', year: 2001, rating: 5 },
-      { key: 'c|2002', name: 'C', year: 2002, rating: 4.5 },
-    ];
-    const det = (extra) => ({ v: 3, regio: 'NL', at: Date.now(), runtime: 117, flat: [], lijsten: 173, bios: true, ...extra });
-    const details = { 20: det({ imdb: 6.7, mc: 29 }), 21: det({}) };
-    const basis = { watchlist: [], meta, ratedFilms, seeds: bepaalSeeds({ watchlist: [], ratedFilms, meta }), regisseurs: [], taste: buildTaste({ watchlist: [], ratedFilms, meta }), uitleg: (k) => k };
-    const zonder = Object.fromEntries(scoorKandidaten(basis).recs.map((r) => [r.title, r]));
-    const met = Object.fromEntries(scoorKandidaten({ ...basis, details }).recs.map((r) => [r.title, r]));
-    expect(met['Met mening']).toMatchObject({ opgeblazen: 'publiek', vote: 6.0, tmdbVote: 7.48 });
-    expect(met['Met mening'].redenen).toContain('verken.opgeblazenPubliek');
-    expect(met['Met mening'].match).toBeLessThan(zonder['Met mening'].match);
-    // een opgeblazen film moet 6,5 halen (foryou.js DEGELIJK): hij komt in geen enkele rij meer
-    expect(degelijk(met['Met mening'])).toBe(false);
-    // zonder tweede mening: precies als voorheen
-    expect(met['Zonder mening'].opgeblazen).toBeUndefined();
-    expect(met['Zonder mening'].match).toBe(zonder['Zonder mening'].match);
-
-    // de filmkaart: eigen uitleg (geen bots), en huren en kopen bij dezelfde dienst een keer
+  it('opgeblazen cijfers: een filmkaart zegt het eerlijk', async () => {
     const { default: Winner } = await import('../src/components/Winner.jsx');
-    render(<Winner film={{ key: 'tbom|2014', name: 'The Best of Me', year: 2014 }} meta={{
-      vote: 7.48, votes: 2775, lijsten: 173, bios: true, ext: { imdb: 6.7, mc: 29, rt: 12 }, at: Date.now(),
-      flat: [], rent: ['Path\u00e9 Thuis', 'Amazon Video', 'Path\u00e9 Thuis', 'Amazon Video'], jwLink: 'https://www.justwatch.com/nl',
+    const basis = { at: Date.now(), flat: [], rent: ['Pathé Thuis', 'Amazon Video', 'Pathé Thuis', 'Amazon Video'], jwLink: 'https://www.justwatch.com/nl' };
+    // IMDb zette het recht
+    const { unmount } = render(<Winner film={{ key: 'gi3|2020', name: "Gabriel's Inferno III", year: 2020 }} meta={{
+      ...basis, vote: 8.3, votes: 1093, year: 2020, lang: 'en', genres: ['Romance', 'Drama'], lijsten: 74, bios: false, ext: { imdb: 6.5 },
     }} />);
-    expect(screen.getByText('Het TMDB-publiek is hier veel milder dan IMDb en de critici. Voor jou rekent met hun gemiddelde (6,0).')).toBeTruthy();
-    expect(screen.getAllByText('Huur/koop: Path\u00e9 Thuis').length).toBe(1);
+    expect(screen.getByText('TMDB geeft een 8,3, IMDb een 6,5: het TMDB-cijfer lijkt opgeblazen door fans of bots en telt niet mee.')).toBeTruthy();
+    // huren en kopen bij dezelfde dienst een keer
+    expect(screen.getAllByText('Huur/koop: Pathé Thuis').length).toBe(1);
     expect(screen.getAllByText('Huur/koop: Amazon Video').length).toBe(1);
-    expect(document.body.textContent).not.toContain('bots');
+    unmount();
+    // nog geen IMDb: onzeker, met het signaal als reden
+    const twee = render(<Winner film={{ key: 'gi3|2020', name: "Gabriel's Inferno III", year: 2020 }} meta={{
+      ...basis, vote: 8.3, votes: 1093, year: 2020, lang: 'en', genres: ['Romance', 'Drama'], lijsten: 74, bios: false,
+    }} />);
+    expect(document.body.textContent).toContain('Dit TMDB-cijfer is nog onzeker: nooit in de bioscoop of op een festival');
+    twee.unmount();
+    // geen signaal, wel een grote correctie: het bijgestuurde cijfer erbij
+    const jaar = new Date().getFullYear() - 1;
+    render(<Winner film={{ key: 'tf|x', name: 'Tandenfee', year: jaar }} meta={{ ...basis, vote: 8.5, votes: 67, year: jaar, lang: 'en', genres: ['Drama'] }} />);
+    expect(document.body.textContent).toMatch(/Dit TMDB-cijfer is nog onzeker: zulke cijfers staan op TMDB vaak flink te hoog, bijgestuurd is het een 7,\d\./);
   });
 
   it('opgeblazen cijfers: neutraal meetellen, de reeks gaat mee, en x op één deel verbergt de rest', async () => {
-    const { scoorKandidaten, bepaalSeeds } = await import('../src/lib/kandidaten.js');
+    const { scoorKandidaten, bepaalSeeds, DETAIL_VERSIE } = await import('../src/lib/kandidaten.js');
     const { buildTaste } = await import('../src/lib/taste.js');
     const { bouwRecept, kiesVanavond, isKlassieker } = await import('../src/lib/foryou.js');
-    const f = (id, title, vote, votes) => ({ id, title, year: 2020, vote, votes, genre_ids: [18, 10749] });
+    const f = (id, title, vote, votes) => ({ id, title, year: 2020, lang: 'en', vote, votes, genre_ids: [18, 10749] });
     const meta = {
       'a|2000': { id: 1, genres: ['Drama'], recs: [f(10, 'Inferno I', 8.4, 2485), f(11, 'Inferno II', 8.3, 1569), f(12, 'Echte Film', 7.6, 2041)] },
       'b|2001': { id: 2, genres: ['Drama'], recs: [] },
@@ -1151,47 +1132,38 @@ describe('V2 smoke (1/4)', () => {
       { key: 'a|2000', name: 'A', year: 2000, rating: 5 }, { key: 'b|2001', name: 'B', year: 2001, rating: 5 },
       { key: 'c|2002', name: 'C', year: 2002, rating: 4.5 },
     ];
-    const det = (lijsten, bios, collectie) => ({ v: 3, regio: 'NL', at: Date.now(), runtime: 110, flat: [], lijsten, bios, collectie });
-    // deel I is verdacht (geen bioscoop, weinig lijsten); deel II op zichzelf niet, maar zit in dezelfde reeks
+    const det = (lijsten, bios, collectie) => ({ v: DETAIL_VERSIE, regio: 'NL', at: Date.now(), runtime: 110, flat: [], lijsten, bios, collectie });
+    // deel I heeft een signaal (geen bioscoop, weinig lijsten); deel II op zichzelf niet, maar zit in dezelfde reeks
     const details = { 10: det(134, false, 77), 11: det(400, true, 77), 12: det(302, true, null) };
     const basis = { watchlist: [], meta, ratedFilms, seeds: bepaalSeeds({ watchlist: [], ratedFilms, meta }), regisseurs: [], taste: buildTaste({ watchlist: [], ratedFilms, meta }), uitleg: (k) => k };
     const zonder = Object.fromEntries(scoorKandidaten(basis).recs.map((r) => [r.title, r]));
     const recs = scoorKandidaten({ ...basis, details }).recs;
     const met = Object.fromEntries(recs.map((r) => [r.title, r]));
-    expect(met['Inferno I'].opgeblazen).toBe('streaming');
-    expect(met['Inferno II'].opgeblazen).toBe('reeks');
-    expect(met['Echte Film'].opgeblazen).toBeUndefined();
+    expect(met['Inferno I'].onbetrouwbaar).toBe(true);
+    expect(met['Inferno II'].onbetrouwbaar).toBe(true);
+    expect(met['Echte Film'].onbetrouwbaar).toBeUndefined();
     // het hoge cijfer telt niet meer mee: lagere match, met een eerlijke reden
     expect(met['Inferno I'].match).toBeLessThan(zonder['Inferno I'].match);
-    expect(met['Inferno I'].redenen).toContain('verken.opgeblazenUitleg');
+    expect(met['Inferno I'].redenen).toContain('verken.onzekerUitleg');
     expect(met['Echte Film'].match).toBe(zonder['Echte Film'].match);
     // nooit Vanavond, nooit een klassieker
     expect(kiesVanavond(recs).film.title).toBe('Echte Film');
     expect(isKlassieker({ ...met['Inferno I'], bronnen: ['canon'] })).toBe(false);
     // geen plek in de rijen die op het cijfer draaien (Top, parels, bubbel)
     const rijen = bouwRecept(recs, { dag: 0 });
-    expect(rijen.filter((r) => ['top', 'parels', 'bubbel', 'canon'].includes(r.type)).some((r) => r.films.some((x) => x.opgeblazen))).toBe(false);
+    expect(rijen.filter((r) => ['top', 'parels', 'bubbel', 'canon'].includes(r.type)).some((r) => r.films.some((x) => x.onbetrouwbaar))).toBe(false);
     // x op deel I met de reeks erbij: deel II verdwijnt ook
     const naX = scoorKandidaten({ ...basis, details, skipped: [{ id: 10, title: 'Inferno I', genre_ids: [18], collectie: 77 }] }).recs.map((r) => r.title);
     expect(naX).toEqual(['Echte Film']);
   });
 
-  it('opgeblazen cijfers: IMDb als tweede mening bevestigt of zet recht', async () => {
-    const { beoordeelCijfer } = await import('../src/lib/opgeblazen.js');
-    const { scoorKandidaten, bepaalSeeds } = await import('../src/lib/kandidaten.js');
+  it('opgeblazen cijfers: IMDb als tweede mening bevestigt of zet recht, ook in de rijen', async () => {
+    const { scoorKandidaten, bepaalSeeds, DETAIL_VERSIE } = await import('../src/lib/kandidaten.js');
     const { buildTaste } = await import('../src/lib/taste.js');
-    const { appScore } = await import('../src/lib/pick.js');
     const { bouwRecept } = await import('../src/lib/foryou.js');
-    // verdacht volgens TMDB, maar IMDb bevestigt (minder dan een punt lager): gewoon geliefd
-    expect(beoordeelCijfer({ vote: 8.0, votes: 378, lijsten: 25, bios: true, imdb: 7.6 })).toEqual({ opgeblazen: null, cijfer: 8.0, bevestigd: true });
-    // IMDb ligt veel lager: rekenen met IMDb
-    expect(beoordeelCijfer({ vote: 8.3, votes: 1093, lijsten: 74, bios: false, imdb: 6.5 })).toEqual({ opgeblazen: 'streaming', cijfer: 6.5, bevestigd: false });
-    // geen IMDb: onbetrouwbaar
-    expect(beoordeelCijfer({ vote: 8.3, votes: 1093, lijsten: 74, bios: false }).cijfer).toBeNull();
-    // in de motor: het IMDb-cijfer telt, de Latijns-Amerikaanse parel blijft gewoon staan
-    const f = (id, title, vote, votes) => ({ id, title, year: 2020, vote, votes, genre_ids: [18] });
+    const f = (id, title, vote, votes, lang) => ({ id, title, year: 2020, lang, vote, votes, genre_ids: [18] });
     const meta = {
-      'a|2000': { id: 1, genres: ['Drama'], recs: [f(10, 'Inferno III', 8.3, 1093), f(11, 'Bajo la misma luna', 8.0, 378)] },
+      'a|2000': { id: 1, genres: ['Drama'], recs: [f(10, 'Inferno III', 8.3, 1093, 'en'), f(11, 'Bajo la misma luna', 8.0, 378, 'es')] },
       'b|2001': { id: 2, genres: ['Drama'], recs: [] },
       'c|2002': { id: 3, genres: ['Drama'], recs: [] },
     };
@@ -1199,23 +1171,21 @@ describe('V2 smoke (1/4)', () => {
       { key: 'a|2000', name: 'A', year: 2000, rating: 5 }, { key: 'b|2001', name: 'B', year: 2001, rating: 5 },
       { key: 'c|2002', name: 'C', year: 2002, rating: 4.5 },
     ];
-    const det = (extra) => ({ v: 3, regio: 'NL', at: Date.now(), runtime: 110, flat: [], ...extra });
-    const details = { 10: det({ lijsten: 74, bios: false, imdb: 6.5 }), 11: det({ lijsten: 25, bios: true, imdb: 7.6 }) };
+    const det = (extra) => ({ v: DETAIL_VERSIE, regio: 'NL', at: Date.now(), runtime: 110, flat: [], ...extra });
+    const details = { 10: det({ lijsten: 74, bios: false, imdb: 6.5 }), 11: det({ lijsten: 60, bios: true, imdb: 7.6 }) };
     const recs = scoorKandidaten({ watchlist: [], meta, ratedFilms, seeds: bepaalSeeds({ watchlist: [], ratedFilms, meta }), regisseurs: [], taste: buildTaste({ watchlist: [], ratedFilms, meta }), details, uitleg: (k, v) => `${k}:${v?.cijfer ?? ''}` }).recs;
     const r = Object.fromEntries(recs.map((x) => [x.title, x]));
-    expect(r['Inferno III']).toMatchObject({ opgeblazen: 'streaming', vote: 6.5, tmdbVote: 8.3 });
+    expect(r['Inferno III']).toMatchObject({ opgeblazen: 'oneens', vote: 6.5, tmdbVote: 8.3 });
     expect(r['Inferno III'].onbetrouwbaar).toBeUndefined();
     expect(r['Inferno III'].redenen.some((x) => x.startsWith('verken.opgeblazenImdb'))).toBe(true);
+    // de Spaanstalige parel: bijgestuurd 7,0, IMDb 7,6 bevestigt, samen 7,3
     expect(r['Bajo la misma luna'].opgeblazen).toBeUndefined();
-    expect(r['Bajo la misma luna'].vote).toBe(8.0);
+    expect(r['Bajo la misma luna']).toMatchObject({ vote: 7.3, tmdbVote: 8.0 });
     // de bevestigde parel mag in Verborgen parels, de rechtgezette (6,5) haalt de lat niet
     const parels = bouwRecept([...recs, ...Array.from({ length: 6 }, (_, i) => ({ id: 900 + i, title: `P${i}`, vote: 7.4, votes: 600, match: 60, waarde: 1, bronnen: ['aanbevolen'], seeds: [`S${i % 4}`], genre_ids: [18] }))], { dag: 0 })
       .find((x) => x.type === 'parels');
     expect(parels.films.map((x) => x.title)).toContain('Bajo la misma luna');
     expect(parels.films.map((x) => x.title)).not.toContain('Inferno III');
-    // de ShutterScore laat een opgeblazen TMDB-cijfer weg, een bevestigd niet
-    expect(appScore({ vote: 8.3, votes: 1093, lijsten: 74, bios: false, ext: { imdb: 6.5 } })).toBe(6.5);
-    expect(appScore({ vote: 8.0, votes: 378, lijsten: 25, bios: true, ext: { imdb: 7.6 } })).toBeGreaterThan(7.6);
   });
 
   it('kandidaat-details: wat deze sessie is opgehaald, valt niet uit een volle cache', async () => {

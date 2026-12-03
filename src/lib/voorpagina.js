@@ -5,7 +5,6 @@
 // openen. "Een andere film" schuift naar de volgende; dat geldt de rest van
 // de dag.
 
-import { appScore } from './pick.js';
 import { avondRuimte } from './foryou.js';
 import { netBinnen } from './aanbod.js';
 import { matchScore } from './taste.js';
@@ -18,18 +17,20 @@ export const KORTE_FILM = 40;
 const isKort = (m) => !!m?.runtime && m.runtime < KORTE_FILM;
 
 // Een cijfer dat je kunt vertrouwen: de app-score (met IMDb en Metacritic
-// als die er zijn), anders TMDB, maar nooit een opgeblazen TMDB-cijfer. Weinig
-// stemmen trekt het naar het neutrale midden (6,2), zoals de match in
-// taste.js: een 8,6 van twaalf stemmers is geen 8,6. Met een tweede mening
-// (IMDb of Metacritic) is er minder demping nodig.
+// als die er zijn, TMDB bijgestuurd, lib/bijsturen.js), maar nooit een
+// onzeker TMDB-cijfer zonder tweede mening. Weinig stemmen trekt het naar
+// het neutrale midden (6,2), zoals de match in taste.js: een 8,6 van twaalf
+// stemmers is geen 8,6. Met een tweede mening (IMDb of Metacritic) is er
+// minder demping nodig.
 export function betrouwbaarCijfer(m) {
   if (!m) return NEUTRAAL_CIJFER;
-  let c = appScore(m);
-  if (c == null) c = beoordeelCijfer(m).opgeblazen ? null : (m.vote || null);
+  const oordeel = beoordeelCijfer(m);
+  const c = oordeel.ongetoetst ? null : oordeel.cijfer;
   if (c == null) return NEUTRAAL_CIJFER;
   const tweede = m.ext?.imdb != null || m.ext?.mc != null;
   const n = m.votes ?? 60;
-  const C = tweede ? 40 : 120;
+  // Licht: het cijfer is al bijgestuurd voor weinig stemmen (foryou.js gedempt)
+  const C = tweede ? 20 : 40;
   return (c * n + NEUTRAAL_CIJFER * C) / (n + C);
 }
 

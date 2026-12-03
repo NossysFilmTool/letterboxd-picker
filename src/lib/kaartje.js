@@ -1,4 +1,4 @@
-import { appScore, fmtScore, aantalBronnen } from './pick.js';
+import { toonCijfer, fmtScore } from './pick.js';
 
 // Het bioscoopkaartje van een pick ("De zaal", DESIGN.md). Alles op het
 // kaartje is echt: aanvang is nu (afgerond op het volgende vijftal minuten),
@@ -47,10 +47,10 @@ export function kaartjeInhoud(film, meta, { tr, lang, personen = 1, namen = null
   else if (meta?.director) aftiteling = tr('kaartje.aftitelingRegie', { regie: meta.director });
   else if (cast.length) aftiteling = tr('kaartje.aftitelingCast', { namen: namenLijst(cast, tr('kaartje.en')) });
 
-  // Het cijfer: de app-score bij twee of meer bronnen, anders TMDB (een opgeblazen
-  // TMDB-cijfer laat appScore al weg; dan staat er geen cijfer)
-  const ns = appScore(meta);
-  const cijfer = ns == null ? null : { label: aantalBronnen(meta) >= 2 ? tr('winner.appScore') : 'TMDB', waarde: fmtScore(ns) };
+  // Het cijfer: de app-score bij twee of meer bronnen, anders het TMDB-cijfer
+  // zoals TMDB het geeft
+  const c = toonCijfer(meta);
+  const cijfer = c ? { label: c.app ? tr('winner.appScore') : 'TMDB', waarde: fmtScore(c.waarde) } : null;
 
   const flat = meta?.flat || [];
   const rent = meta?.rent || [];

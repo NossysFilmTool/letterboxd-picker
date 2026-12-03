@@ -20,23 +20,26 @@ const GENRE_EN = Object.fromEntries(GENRES.map((g) => [g.id, g.en]));
 export const RAAM = 12;
 
 // Bayesiaans gedempte score, zelfde prior als matchScore: een 9 met 12
-// stemmen is geen 9.
-// Een onbetrouwbaar cijfer (opgeblazen, zonder IMDb als tweede mening; zie
-// lib/opgeblazen.js) telt neutraal, zodat zo'n film niet via zijn cijfer in
-// Top voor jou, de bubbel of Vanavond komt. Met een tweede mening is `vote`
-// al het IMDb-cijfer.
+// stemmen is geen 9. `vote` is al bijgestuurd (lib/bijsturen.js), en dat
+// rekent weinig stemmen al mee; daarom dempt dit licht (40 stemmen, was
+// 120: zwaarder dempen maakte de rangorde na het bijsturen slechter, 0,88
+// naar 0,83 tegen IMDb).
+// Een onzeker cijfer zonder IMDb als tweede mening (lib/opgeblazen.js) telt
+// neutraal, zodat zo'n film niet via zijn cijfer in Top voor jou, de bubbel
+// of Vanavond komt.
+export const DEMPING = 40;
 export const gedempt = (f) => {
   if (!f.vote || f.onbetrouwbaar) return 6.2;
   const n = f.votes ?? 60;
-  return (f.vote * n + 6.2 * 120) / (n + 120);
+  return (f.vote * n + 6.2 * DEMPING) / (n + DEMPING);
 };
 
 // Kwaliteitsdrempel voor alle rijen. Onbekende waarden geven we het voordeel
 // van de twijfel; TMDB levert ze vrijwel altijd mee. Is de looptijd bekend
 // (via de kandidaat-details), dan vallen korte films en segmenten af.
-// Een film die zich mooier voordeed (een opgeblazen TMDB-cijfer, lib/
+// Een film die zich mooier voordeed (IMDb zette het TMDB-cijfer recht, lib/
 // opgeblazen.js) moet het met zijn echte cijfer verdienen: 6,5 in plaats van
-// 6. Zo blijft The Best of Me (TMDB 7,5; IMDb en critici samen 6,0) eruit.
+// 6.
 export const DEGELIJK = { cijfer: 6, opgeblazen: 6.5 };
 export const degelijk = (f) => (f.votes == null || f.votes >= 50)
   && (f.vote == null || f.vote >= (f.opgeblazen ? DEGELIJK.opgeblazen : DEGELIJK.cijfer))
@@ -113,8 +116,8 @@ export const alleenApart = (f) => (f.bronnen || []).every((b) => b.startsWith('e
 // Een klassieker: uit de canon-bron, of een veelgeprezen film met heel veel
 // stemmen die via je eigen smaak binnenkwam. Minstens vier jaar oud.
 export const KLASSIEK_TOT = (nu = new Date()) => nu.getFullYear() - 4;
-// Een opgeblazen cijfer dat IMDb rechtzette (vote is dan het IMDb-cijfer)
-// moet nog steeds hoog genoeg zijn.
+// Een opgeblazen cijfer dat IMDb rechtzette (vote komt dan van IMDb en
+// Metacritic) moet nog steeds hoog genoeg zijn.
 export const isKlassieker = (f) => !f.onbetrouwbaar && !(f.opgeblazen && (f.vote || 0) < 7.4) && (!!f.bronnen?.includes('canon')
   || (!alleenApart(f) && (f.votes || 0) >= 8000 && (f.vote || 0) >= 7.7 && (!f.year || f.year <= KLASSIEK_TOT())));
 

@@ -170,6 +170,24 @@ Version 6 gets the tool ready to be hosted for everyone.
   every three or four seconds right after something changes, but slow down
   to once every eight seconds while nothing happens. A new round starts fast
   again. An evening costs the server about a third fewer requests.
+- **TMDB scores, adjusted** (6.5): a study of 6,408 films set the TMDB score
+  next to the IMDb score. TMDB is mostly honest, but predictably too high
+  for new films, films with few votes, Spanish-language films, horror and
+  family films, and too low for dramas and documentaries. The tool now
+  corrects for that before a TMDB score counts: in the ShutterScore, For
+  you, the house vote and Search. Ranked this way, the order matches IMDb
+  far better (0.80 to 0.88), and among films scoring 7.3 or more the share
+  of weak films (below 6.5 on IMDb) drops from 7% to 2%. Where the
+  correction is large, or a film is barely on anyone's lists or never
+  reached a cinema, the score is uncertain: For you and the house vote ask
+  IMDb first and give it no head start without. On screen, TMDB still
+  shows TMDB's own number; the ShutterScore appears from two sources on.
+- **Search by best score** (6.5): sorts on the adjusted score instead of
+  TMDB's raw average, needs at least 100 votes unless you set your own
+  minimum, and fetches three TMDB pages at a time. An uncertain score without
+  IMDb gets a question mark and sorts after the certain ones. A minimum
+  score applies to the adjusted score. The separate "ShutterScore (after
+  loading)" sort is gone: best score does that now.
 
 ## New in version 5
 
@@ -335,6 +353,25 @@ een verandering nog steeds om de drie of vier seconden, maar gaan steeds
 trager kijken zolang er niets gebeurt, tot eens per acht seconden. Een
 nieuwe ronde begint weer snel. Een zaalavond kost de server zo ongeveer een
 derde minder verzoeken.
+
+Nieuw in 6.5: het TMDB-cijfer bijgestuurd. Een onderzoek op 6408 films
+zette het TMDB-cijfer naast dat van IMDb. TMDB is meestal eerlijk, maar
+staat voorspelbaar te hoog bij nieuwe films, films met weinig stemmen,
+Spaanstalige films, horror en familiefilms, en te laag bij drama's en
+documentaires. De tool rekent dat nu weg voordat een TMDB-cijfer meetelt:
+in de ShutterScore, Voor jou, de zaal en Zoeken. Zo komt de volgorde veel
+beter overeen met IMDb (0,80 naar 0,88), en tussen de films met een 7,3 of
+hoger zakt het aandeel zwakke films (onder de 6,5 bij IMDb) van 7% naar 2%.
+Is de correctie groot, of staat de film nauwelijks in lijsten of draaide
+hij nooit in de bioscoop, dan is het cijfer onzeker: Voor jou en de zaal
+vragen eerst IMDb en geven zonder IMDb geen voorsprong. In beeld blijft
+TMDB het eigen cijfer van TMDB; de ShutterScore verschijnt vanaf twee
+bronnen. Zoeken op beste score ordent nu op het bijgestuurde cijfer in
+plaats van het kale TMDB-gemiddelde, vraagt minstens 100 stemmen (tenzij
+je zelf een minimum kiest) en haalt drie TMDB-pagina's tegelijk. Een
+onzeker cijfer zonder IMDb krijgt een vraagteken en komt na de zekere, en
+een minimumscore geldt voor het bijgestuurde cijfer. De aparte sortering
+"ShutterScore (na laden)" is daarin opgegaan.
 
 Nieuw in 6.3: tijdens het samen kiezen, in de zaal, bij Voor ons en Op
 afstand, tik je een film aan (of het i-tje op de poster) en lees je waar hij

@@ -1,6 +1,6 @@
 import { beoordeelCijfer } from './opgeblazen.js';
-import { mcOpTien } from './metacritic.js';
 import { decimaal } from './i18n.js';
+import { SCORE } from './merk.js';
 
 export const MOODS = [
   { id: 'kort' }, { id: 'topper' }, { id: 'parel' }, { id: 'klassieker' }, { id: 'vers' },
@@ -110,19 +110,31 @@ export function sample(arr, n) {
 //   delen door tien trok een film met critici-cijfer omlaag.
 // - Rotten Tomatoes telt bewust nooit mee: de Tomatometer is een
 //   consensus-percentage, geen cijfer.
-// - Een opgeblazen TMDB-cijfer (fans of bots, door IMDb niet bevestigd) telt
-//   niet mee: Gabriel's Inferno III kreeg anders een 7,4 uit IMDb 6,5 en TMDB 8,3.
-const tmdbTelt = (m) => !!m.vote && !beoordeelCijfer(m).opgeblazen;
+// - TMDB telt bijgestuurd mee (lib/bijsturen.js): nieuwe films, weinig
+//   stemmen en sommige talen en genres staan daar voorspelbaar te hoog. En
+//   ligt het bijgestuurde cijfer een punt of meer boven IMDb, dan telt TMDB
+//   niet mee (lib/opgeblazen.js): Gabriel's Inferno III kreeg anders een 7,4
+//   uit IMDb 6,5 en TMDB 8,3.
+const tmdbTelt = (m) => beoordeelCijfer(m).telt;
 
 export function appScore(m) {
   if (!m) return null;
-  const delen = [];
-  if (m.ext?.imdb) delen.push(m.ext.imdb);
-  if (m.ext?.mc) delen.push(mcOpTien(m.ext.mc));
-  if (tmdbTelt(m)) delen.push(m.vote);
-  if (!delen.length) return null;
-  // Number.EPSILON voorkomt dat 8.15 als 8.1499… net verkeerd afrondt
-  return Math.round((delen.reduce((a, v) => a + v, 0) / delen.length + Number.EPSILON) * 10) / 10;
+  return beoordeelCijfer(m).cijfer;
+}
+
+// Het cijfer om te tonen, met zijn naam: vanaf twee bronnen de ShutterScore,
+// met alleen TMDB gewoon het TMDB-cijfer zoals TMDB het geeft (het
+// bijgestuurde cijfer is om mee te rekenen, niet om als TMDB te tonen).
+// null zonder cijfer.
+export function toonCijfer(m) {
+  if (!m) return null;
+  if (aantalBronnen(m) >= 2) {
+    const s = appScore(m);
+    return s == null ? null : { label: SCORE, waarde: s, app: true };
+  }
+  if (m.vote) return { label: 'TMDB', waarde: m.vote, app: false };
+  const s = appScore(m);
+  return s == null ? null : { label: SCORE, waarde: s, app: true };
 }
 
 // Hoeveel cijferbronnen een film heeft. Pas vanaf twee heet het gemiddelde

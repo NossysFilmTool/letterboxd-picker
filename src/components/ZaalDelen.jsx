@@ -91,7 +91,7 @@ export function aanraderReden(film, tr) {
 //   meer: de film is aan te tikken voor het filmblad (de telefoon)
 export function ZaalFilmInhoud({ film, badge, meer = false }) {
   const { t: tr } = useT();
-  const gegevens = [film.year, film.runtime ? tr('zaal.minuten', { n: film.runtime }) : null, film.score != null ? `${tr('winner.appScore')} ${fmtScore(film.score)}` : null].filter(Boolean);
+  const gegevens = [film.year, film.runtime ? tr('zaal.minuten', { n: film.runtime }) : null, film.score != null ? `${film.scoreBron || tr('winner.appScore')} ${fmtScore(film.score)}` : null].filter(Boolean);
   return (
     <>
       <span className="zs-film-poster" aria-hidden="true">

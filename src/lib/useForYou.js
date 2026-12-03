@@ -34,8 +34,11 @@ const slank = (d) => ({
   jwLink: d.jwLink || null,
   imdbId: d.imdbId || null,
   director: d.director || null,
-  // het actuele cijfer en aantal stemmen (de aanbevelingslijsten kunnen oud zijn)
+  // het actuele cijfer en aantal stemmen (de aanbevelingslijsten kunnen oud
+  // zijn), met jaar en taal om het bij te sturen (lib/bijsturen.js)
   vote: d.vote ?? null,
+  year: d.year ?? null,
+  lang: d.lang || null,
   votes: d.votes ?? null,
   lijsten: d.lijsten ?? null,
   bios: d.bios ?? null,
@@ -115,8 +118,7 @@ export function useForYou(app, actief) {
   const detailSessie = useRef(new Set()); // deze sessie opgehaald: blijft in de cache
   const regio = getRegion();
   const omdbKeys = app.omdbKeys || [];
-  // Vers, en voor een verdacht cijfer (of een hoog cijfer van weinig
-  // stemmen) ook al door IMDb getoetst, als dat kan
+  // Vers, en voor een onzeker cijfer ook al door IMDb getoetst, als dat kan
   const isVers = (d) => detailVers(d, regio) && !(omdbKeys.length && d.imdb === undefined && vraagImdb(d));
   // Tweede mening voor een verdacht TMDB-cijfer: IMDb en Metacritic via OMDb.
   // undefined = (nog) niet gelukt; imdb null = IMDb kent hem niet.

@@ -4,7 +4,7 @@
 import { filmKey } from './storage.js';
 import { maakHerkenner } from './gezien.js';
 import { kenmerken, scoorMetModel, modelGeldig, STRAF_GEWICHT } from './kenmerken.js';
-import { beoordeelCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
+import { beoordeelCijfer, signaal, NEUTRAAL_CIJFER } from './opgeblazen.js';
 import { getLang } from './i18n.js';
 import { themaNamen } from './trefwoorden.js';
 import { buildTaste, matchScore } from './taste.js';
@@ -16,8 +16,9 @@ import { alomtegenwoordig, kalibreer } from './bekendheid.js';
 export const DETAIL_TTL = 14 * 24 * 3600e3; // streamingaanbod wisselt; twee weken is vers genoeg
 // Versie 2: met lijsten, bioscooprelease en reeks (voor opgeblazen cijfers).
 // Versie 3: plus het actuele cijfer en aantal stemmen, en bij een verdacht
-// cijfer het IMDb-cijfer als tweede mening. Oudere details: opnieuw ophalen.
-export const DETAIL_VERSIE = 3;
+// cijfer het IMDb-cijfer als tweede mening. Versie 4: plus jaar en taal, om
+// het cijfer bij te sturen (lib/bijsturen.js). Oudere details: opnieuw ophalen.
+export const DETAIL_VERSIE = 4;
 export const detailVers = (d, regio, nu = Date.now()) => !!d && d.regio === regio && (d.v || 1) >= DETAIL_VERSIE && nu - (d.at || 0) < DETAIL_TTL;
 
 // Standaard staan alle onderdelen aan; de meetlat kan ze los uitzetten om te
@@ -26,15 +27,16 @@ export const detailVers = (d, regio, nu = Date.now()) => !!d && d.regio === regi
 // van je smaak uit je hoog beoordelde films (beide gemeten op een echt profiel).
 // relatief, hartjes, herkijken, recent: hoe de motor je oordeel leest (lib/oordeel.js);
 // lift en kalibratie: de rem op bekende films (lib/bekendheid.js); makers:
-// schrijvers, camera, muziek en acteurs achter je favorieten; bewijs: een
-// hoog cijfer van weinig stemmen uit de laatste drie jaar telt pas met IMDb
-// (lib/opgeblazen.js).
+// schrijvers, camera, muziek en acteurs achter je favorieten; bijsturen: het
+// TMDB-cijfer bijgestuurd voor leeftijd, stemmen, taal en genre, en een
+// onzeker cijfer telt pas met IMDb (lib/bijsturen.js, lib/opgeblazen.js).
+// Uit: het kale TMDB-cijfer, alleen de signalen wekken twijfel.
 export const STANDAARD_OPTIES = {
   kruis: true, anti: true, idf: true, regisseur: true, regisseurs: 12, watchlist: 0.4, profielFav: true,
-  relatief: true, hartjes: true, herkijken: true, recent: true, lift: true, kalibratie: true, makers: true, bewijs: true,
+  relatief: true, hartjes: true, herkijken: true, recent: true, lift: true, kalibratie: true, makers: true, bijsturen: true,
 };
 // De onderdelen die de meetlat een voor een kan uitzetten (Jaarboek)
-export const ONDERDELEN = ['relatief', 'hartjes', 'herkijken', 'recent', 'lift', 'kalibratie', 'makers', 'bewijs'];
+export const ONDERDELEN = ['relatief', 'hartjes', 'herkijken', 'recent', 'lift', 'kalibratie', 'makers', 'bijsturen'];
 
 // Al je beoordelingen op één hoop: Letterboxd-ratings van films op je
 // watchlist plus je ratings.csv (die laatste wint bij dubbel).
@@ -202,22 +204,28 @@ export function scoorKandidaten({
     } : kaal;
     return { r, seedSet };
   });
-  // Een reeks gaat samen: is één deel verdacht (en bevestigt IMDb dat niet),
-  // dan de andere delen ook (Gabriel's Inferno II draaide in één land in de
-  // bioscoop), en wees je één deel af, dan verdwijnen de andere delen ook
-  const verdachteReeksen = new Set(samengevoegd.filter(({ r }) => r.collectie && beoordeelCijfer(r).opgeblazen).map(({ r }) => r.collectie));
+  // Een reeks gaat samen: zette IMDb één deel recht, of heeft één deel een
+  // signaal dat IMDb niet bevestigde, dan zijn de andere delen ook verdacht
+  // (Gabriel's Inferno II draaide in één land in de bioscoop). En wees je
+  // één deel af, dan verdwijnen de andere delen ook.
+  const bijsturen = opties.bijsturen !== false;
+  const verdacht = (r) => {
+    const o = beoordeelCijfer(r, { bijsturen });
+    return o.opgeblazen === 'oneens' || (!!signaal(r) && !o.bevestigd);
+  };
+  const verdachteReeksen = new Set(samengevoegd.filter(({ r }) => r.collectie && verdacht(r)).map(({ r }) => r.collectie));
   const afgewezenReeksen = new Set(skipped.filter((s) => typeof s === 'object' && s.collectie && s.reden !== 'gezien').map((s) => s.collectie));
   const recs = samengevoegd.filter(({ r }) => !(r.collectie && afgewezenReeksen.has(r.collectie))).map(({ r: r0, seedSet }) => {
-    const oordeel = beoordeelCijfer(r0, { reeksVerdacht: !!(r0.collectie && verdachteReeksen.has(r0.collectie)), vroeg: opties.bewijs !== false });
+    const oordeel = beoordeelCijfer(r0, { reeksVerdacht: !!(r0.collectie && verdachteReeksen.has(r0.collectie)), bijsturen });
     const { opgeblazen } = oordeel;
-    // Met een tweede mening telt het IMDb-cijfer; zonder is het onbetrouwbaar.
-    // Een hoog cijfer van nog maar een handvol stemmen (weinig), of van weinig
-    // stemmen bij een nieuwe film (vroeg), dat niemand kon toetsen: de film
-    // blijft, maar het cijfer geeft geen voorsprong
-    const r = oordeel.ongetoetst ? { ...r0, onbetrouwbaar: true, weinig: true }
-      : !opgeblazen ? r0 : oordeel.cijfer != null
-        ? { ...r0, opgeblazen, vote: oordeel.cijfer, tmdbVote: r0.vote }
-        : { ...r0, opgeblazen, onbetrouwbaar: true };
+    // Voor jou rekent met het bijgestuurde cijfer (met een tweede mening: het
+    // gemiddelde met IMDb en Metacritic, of zonder TMDB als IMDb het
+    // rechtzette). tmdbVote is het kale TMDB-cijfer, voor de tegel. Een
+    // onzeker cijfer dat niemand kon toetsen: de film blijft, maar het cijfer
+    // geeft geen voorsprong.
+    const r = r0.vote && oordeel.cijfer != null
+      ? { ...r0, vote: oordeel.cijfer, tmdbVote: r0.vote, ...(opgeblazen ? { opgeblazen } : {}), ...(oordeel.ongetoetst ? { onbetrouwbaar: true } : {}) }
+      : r0;
     // Kruisbevestiging: het aantal onafhankelijke routes naar deze film
     // (elke favoriet telt apart, plus oeuvre, profiel, thema en dienst).
     // Eén lijst is ruis; de overlap tussen lijsten is signaal.
@@ -229,8 +237,8 @@ export function scoorKandidaten({
     // Een onbetrouwbaar cijfer telt neutraal: geen voorsprong door fans of bots
     const m = matchScore(r.onbetrouwbaar ? { ...r, vote: NEUTRAAL_CIJFER } : r, taste);
     let redenen = m.redenen;
-    if (r.onbetrouwbaar) redenen = [...redenen, r.weinig ? uitleg('verken.weinigUitleg', { n: r.votes }) : uitleg('verken.opgeblazenUitleg')];
-    else if (opgeblazen) redenen = [...redenen, uitleg(opgeblazen === 'publiek' ? 'verken.opgeblazenPubliek' : 'verken.opgeblazenImdb', { cijfer: getLang() === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote) })];
+    if (r.onbetrouwbaar) redenen = [...redenen, uitleg('verken.onzekerUitleg')];
+    else if (opgeblazen) redenen = [...redenen, uitleg('verken.opgeblazenImdb', { cijfer: getLang() === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote) })];
     // Via de thema-jacht gevonden en de score gaf zelf geen thema-reden
     // (light-object zonder keywords): leg het alsnog uit.
     const viaThemas = themaNamen(r.viaTheme, 3);

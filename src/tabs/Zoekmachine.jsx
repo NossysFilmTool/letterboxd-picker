@@ -5,7 +5,8 @@ import ImdbA from '../components/ImdbA.jsx';
 import { Search, Clapperboard, Plus, X, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { IMG, GENRES, genreLabelById, genreLabel, discover, searchMovies, searchPersons, personFilms } from '../lib/tmdb.js';
 import { matchScore } from '../lib/taste.js';
-import { appScore, fmtScore } from '../lib/pick.js';
+import { fmtScore, aantalBronnen } from '../lib/pick.js';
+import { beoordeelCijfer, NEUTRAAL_CIJFER } from '../lib/opgeblazen.js';
 import { fetchExtRatings } from '../lib/omdb.js';
 import { fetchDetailById } from '../lib/tmdb.js';
 import { filmKey } from '../lib/storage.js';
@@ -19,7 +20,13 @@ const DECADE_PRESETS = [[2020, 2029, "'20"], [2010, 2019, "'10"], [2000, 2009, "
 const LANG_CODES = ['en', 'nl', 'ar', 'bn', 'bs', 'bg', 'ca', 'zh', 'yue', 'da', 'de', 'et', 'fi', 'fr', 'ka', 'el', 'he', 'hi', 'hu', 'ga', 'is', 'id', 'it', 'ja', 'ko', 'hr', 'lv', 'lt', 'ml', 'no', 'fa', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl', 'es', 'ta', 'te', 'th', 'cs', 'tr', 'uk', 'vi', 'sv'];
 
 const SORTS = [['vote_average.desc', 'bestScore'], ['popularity.desc', 'popular'], ['primary_release_date.desc', 'newest'], ['primary_release_date.asc', 'oldest']];
-const SORT_APP = 'appScore';
+// Beste score: niet het kale TMDB-gemiddelde (daar staan films met een
+// handvol stemmen en opgeblazen cijfers bovenaan), maar de ShutterScore met
+// TMDB bijgestuurd (lib/bijsturen.js). TMDB levert de kandidaten op zijn
+// eigen volgorde, met een ondergrens aan stemmen; de tool haalt er drie
+// pagina's tegelijk van en zet ze op volgorde.
+const OP_SCORE = 'vote_average.desc';
+const ZOEK_SCORE = { minStemmen: 100, paginas: 3, ruimte: 0.5 };
 const RUNTIMES = [['', 'anyDuration'], [60, 'runtime60'], [90, 'runtime90'], [120, 'runtime120']];
 // Snelkoppelingen voor de stemmen-band; vullen simpelweg de twee invulvelden
 // Geijkt op TMDB, waar veel minder gestemd wordt dan op IMDb: Inception ~40k
@@ -88,8 +95,11 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
 
   const criteria = () => {
     return {
-      minScore: minScore || undefined,
-      minVotes: minVotes !== '' ? +minVotes : undefined,
+      // TMDB zeeft ruimer: bijgestuurd kan een cijfer een halve punt hoger
+      // uitvallen (oude drama's, documentaires); de tool zeeft daarna op de
+      // ShutterScore zelf
+      minScore: minScore ? minScore - ZOEK_SCORE.ruimte : undefined,
+      minVotes: minVotes !== '' ? +minVotes : sortBy === OP_SCORE ? ZOEK_SCORE.minStemmen : undefined,
       maxVotes: maxVotes !== '' ? +maxVotes : undefined,
       genreIds: genres,
       excludeGenreIds: excl,
@@ -97,7 +107,7 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
       yearTo: jaarTot !== '' ? +jaarTot : undefined,
       lang,
       minRuntime: runtime || undefined,
-      sortBy: sortBy === SORT_APP ? 'vote_average.desc' : sortBy,
+      sortBy,
     };
   };
 
@@ -134,8 +144,14 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
         setPersonen(ppl);
         setPage(1);
       } else {
-        const d = await discover(tmdbKey, { ...criteria(), page: targetPage });
-        setRes({ films: d.results, totalResults: d.totalResults, totalPages: d.totalPages, tekstZoek: false });
+        // Op score: een paar TMDB-pagina's tegelijk, zodat het bijsturen iets
+        // te ordenen heeft
+        const per = sortBy === OP_SCORE ? ZOEK_SCORE.paginas : 1;
+        const delen = await Promise.all(Array.from({ length: per }, (_, i) => discover(tmdbKey, { ...criteria(), page: (targetPage - 1) * per + 1 + i })
+          .catch((e) => (i === 0 ? Promise.reject(e) : null))));
+        const gezienId = new Set();
+        const films = delen.flatMap((d) => d?.results || []).filter((r) => !gezienId.has(r.id) && gezienId.add(r.id));
+        setRes({ films, totalResults: delen[0].totalResults, totalPages: Math.ceil(delen[0].totalPages / per), tekstZoek: false });
         setPersonen([]);
         setPage(targetPage);
       }
@@ -169,11 +185,14 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
     let list = films.map((r) => {
       const ext = scores[r.id] || (app.meta && Object.values(app.meta).find((m) => m && m.id === r.id)?.ext);
       const withExt = ext ? { ...r, ext } : r;
-      const ns = appScore(withExt);
+      // De ShutterScore met TMDB bijgestuurd (lib/opgeblazen.js); onzeker:
+      // een cijfer dat zonder IMDb nog niet te vertrouwen is
+      const oordeel = beoordeelCijfer(withExt);
+      const ns = oordeel.cijfer;
       const key = filmKey(r.title, r.year);
       const gezien = app.seenSet.has(key) || seenIds.has(r.id) || !!isGezien?.(r);
       const bekend = gezien || ownIdsAll.has(r.id) || ownKeysAll.has(key) || !!isBekend?.(r);
-      return { ...withExt, ...matchScore(r, taste), appScore: ns, bekend, gezien, jouwScore: gezien ? app.ratings[key] : null };
+      return { ...withExt, ...matchScore(r, taste), appScore: ns, onzeker: oordeel.ongetoetst, bronnen: aantalBronnen(withExt), bekend, gezien, jouwScore: gezien ? app.ratings[key] : null };
     });
     if (verbergGezien) {
       const voor = list.length;
@@ -190,17 +209,22 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
         if (lang !== 'alle' && lang !== 'niet-en' && r.lang !== lang) return false;
         if (minVotes !== '' && (r.votes == null || r.votes < +minVotes)) return false;
         if (maxVotes !== '' && (r.votes == null || r.votes > +maxVotes)) return false;
-        if (minScore && (!r.vote || r.vote < minScore)) return false;
         return true;
       });
     }
+    // Een minimumscore geldt voor de ShutterScore (TMDB bijgestuurd), niet
+    // voor het kale TMDB-cijfer
+    if (minScore && !maker) list = list.filter((r) => (r.appScore ?? 0) >= minScore);
     if (hideKnown) list = list.filter((r) => !r.bekend);
     return list;
   };
 
   let lijst = maker ? verwerk(maker.films) : res ? verwerk(res.films) : [];
-  if (sortBy === SORT_APP) {
-    lijst = [...lijst].sort((a, b) => (b.appScore ?? -1) - (a.appScore ?? -1));
+  // Op score: een onzeker cijfer zonder IMDb krijgt geen voorsprong (zoals
+  // in Voor jou), dus achter de zekere; laad je de scores, dan schuift hij op
+  if (sortBy === OP_SCORE && !maker) {
+    const sleutel = (r) => (r.appScore == null ? -1 : r.onzeker ? NEUTRAAL_CIJFER : r.appScore);
+    lijst = [...lijst].sort((a, b) => sleutel(b) - sleutel(a));
   }
   const chip = (on) => `chip ${on ? 'on' : ''}`;
 
@@ -262,7 +286,6 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
               </select>
               <select className="field" style={{ width: 'auto' }} value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label={tr('bieb.sortLabel')}>
                 {SORTS.map(([v, l]) => <option key={v} value={v}>{tr(`sort.${l}`)}</option>)}
-                <option value={SORT_APP}>{tr('sort.appScore')}</option>
               </select>
             </div>
 
@@ -363,8 +386,15 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
               </button>
               <p className="meta" style={{ color: 'var(--fog)', fontSize: 13, marginTop: 4 }}>
                 {[r.year, r.rol === 'regie' ? tr('winner.regie') : null, r.lang ? langName(r.lang) : null].filter(Boolean).map((x) => <span key={x}>{x}</span>)}
-                {r.vote ? <span>TMDB {uiLang === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote)}{r.votes != null && <span style={{ color: 'var(--fog-dim)' }}> ({r.votes >= 1000 ? `${Math.round(r.votes / 1000)}k` : r.votes})</span>}</span> : null}
-                {r.appScore != null && <span style={{ color: 'var(--paper)', fontWeight: 600 }} title={`${tr('winner.appScore')} (IMDb/Metacritic/TMDB)`}>{tr('winner.appScore')} {fmtScore(r.appScore)}</span>}
+                {r.vote ? (
+                  <span>
+                    TMDB {r.onzeker
+                      ? <span className="verdacht" title={tr('verken.onzekerKort')}>{uiLang === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote)}?</span>
+                      : (uiLang === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote))}
+                    {r.votes != null && <span style={{ color: 'var(--fog-dim)' }}> ({r.votes >= 1000 ? `${Math.round(r.votes / 1000)}k` : r.votes})</span>}
+                  </span>
+                ) : null}
+                {r.appScore != null && r.bronnen >= 2 && <span style={{ color: 'var(--paper)', fontWeight: 600 }} title={`${tr('winner.appScore')} (IMDb/Metacritic/TMDB)`}>{tr('winner.appScore')} {fmtScore(r.appScore)}</span>}
                 {taste.sterk && !r.bekend && <span className="chip on-b" style={{ padding: '2px 8px', fontSize: 11 }}>{tr('zoek.matchPct', { pct: r.score })}</span>}
                 {r.bekend && (
                   <span className="chip on-g" style={{ padding: '2px 8px', fontSize: 11 }}>

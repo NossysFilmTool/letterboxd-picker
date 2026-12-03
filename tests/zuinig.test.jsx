@@ -184,7 +184,7 @@ describe('zuinig met de servers', () => {
     // Voor jou bewaarde de scores van film 901 al (bijvoorbeeld bij een eerder bezoek)
     const nu = Date.now();
     localStorage.setItem('picker.kandDetails', JSON.stringify({
-      901: { v: 3, regio: 'NL', at: nu, runtime: 100, genres: ['Horror'], keywords: [], flat: [], imdbId: 'tt901', vote: 7.6, votes: 3000, lijsten: 400, bios: true, imdb: 7.1, mc: 70, ext: { imdb: 7.1, imdbVotes: 5000, rt: 88, mc: 70, at: nu } },
+      901: { v: 4, regio: 'NL', at: nu, runtime: 100, year: 2015, lang: 'en', genres: ['Horror'], keywords: [], flat: [], imdbId: 'tt901', vote: 7.6, votes: 3000, lijsten: 400, bios: true, imdb: 7.1, mc: 70, ext: { imdb: 7.1, imdbVotes: 5000, rt: 88, mc: 70, at: nu } },
     }));
     const omdb = () => calls.filter((c) => c.includes('omdbapi') && c.includes('tt901')).length;
     render(<App />);

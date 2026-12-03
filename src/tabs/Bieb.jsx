@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { Clapperboard, Check, ArrowLeft } from 'lucide-react';
 import { IMG, genreNaam, isSerie } from '../lib/tmdb.js';
-import { appScore, fmtScore } from '../lib/pick.js';
+import { appScore, fmtScore, toonCijfer } from '../lib/pick.js';
 import { useT } from '../lib/i18n.js';
 import Winner from '../components/Winner.jsx';
 import Kaartjesdoos, { KaartjeBeheer } from '../components/Kaartjesdoos.jsx';
@@ -186,7 +186,8 @@ export default function Bieb({ app }) {
 
   const tegel = (f, i) => {
     const m = meta[f.key];
-    const ns = appScore(m);
+    // Te zien: de ShutterScore vanaf twee bronnen, anders TMDB zoals TMDB het geeft
+    const ns = toonCijfer(m)?.waarde ?? null;
     const eigen = ratings[f.key] ?? f.rating; // ratedFilms dragen hun rating zelf mee
     // Een tv-serie op je lijst: met zijn eigen poster, en dat het een serie is
     const serie = isSerie(m) ? m.serie : null;
@@ -292,7 +293,7 @@ export default function Bieb({ app }) {
           </span>
           <span className="archief-film-sub uitgelicht-sub">
             <span>{[uitgelicht.f.year, uitgelicht.m.runtime ? `${uitgelicht.m.runtime} min` : null, uitgelicht.m.director].filter(Boolean).join('   ')}</span>
-            <span>{fmtScore(uitgelicht.ns)}</span>
+            <span>{fmtScore(toonCijfer(uitgelicht.m)?.waarde ?? uitgelicht.ns)}</span>
           </span>
         </button>
       )}

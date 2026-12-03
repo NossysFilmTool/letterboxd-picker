@@ -6,7 +6,7 @@ import { appScore, fmtScore, aantalBronnen, scoreVoorlopig } from '../lib/pick.j
 import { renderShareCard, shareOrDownload } from '../lib/extra.js';
 import { useT, decimaal } from '../lib/i18n.js';
 import Sterren from './Sterren.jsx';
-import { beoordeelCijfer } from '../lib/opgeblazen.js';
+import { beoordeelCijfer, signaal } from '../lib/opgeblazen.js';
 import { useFilmkleur } from '../lib/filmkleur.js';
 import Kaartje from './Kaartje.jsx';
 import { meld } from '../lib/melding.js';
@@ -125,27 +125,21 @@ export default function Winner({ film, meta, context, seen, onToggleSeen, onSimi
       )}
       <div className="wonder" data-uitleg="winner-acties">
           {(() => {
-            // Een opgeblazen TMDB-cijfer (fans of bots): zeg het eerlijk. Met
-            // IMDb als tweede mening: bevestigd (niets melden) of rechtgezet.
+            // Een onzeker of opgeblazen TMDB-cijfer: zeg het eerlijk. Met IMDb
+            // als tweede mening: bevestigd (niets melden) of rechtgezet.
             const oordeel = beoordeelCijfer(meta);
-            if (!oordeel.opgeblazen) return null;
             const fmt = fmtScore; // altijd één decimaal: "6,0", geen kale "6"
-            // Een mild publiek is geen fan- of botleger: eigen uitleg
-            if (oordeel.opgeblazen === 'publiek') {
-              return <p className="opgeblazen-melding">{tr('winner.opgeblazenPubliek', { cijfer: fmt(oordeel.cijfer) })}</p>;
+            if (oordeel.opgeblazen === 'oneens') {
+              return <p className="opgeblazen-melding">{tr('winner.opgeblazenOneens', { tmdb: fmt(meta.vote), imdb: fmt(meta.ext?.imdb ?? meta.imdb) })}</p>;
             }
-            const waarom = oordeel.opgeblazen === 'onmogelijk'
+            if (!oordeel.ongetoetst) return null;
+            const reden = signaal(meta);
+            const waarom = reden === 'onmogelijk'
               ? tr('winner.opgeblazenOnmogelijk', { cijfer: fmt(meta.vote), stemmen: meta.votes })
-              : oordeel.opgeblazen === 'weinig'
-                ? tr('winner.opgeblazenWeinig', { cijfer: fmt(meta.vote), stemmen: meta.votes })
-                : oordeel.opgeblazen === 'oneens'
-                  ? tr('winner.opgeblazenOneens', { cijfer: fmt(meta.vote) })
-                  : tr(oordeel.opgeblazen === 'lijsten' ? 'winner.opgeblazenLijsten' : 'winner.opgeblazenStreaming');
-            return (
-              <p className="opgeblazen-melding">
-                {oordeel.cijfer != null ? tr('winner.opgeblazenImdb', { waarom, imdb: fmt(oordeel.cijfer) }) : tr('winner.opgeblazen', { waarom })}
-              </p>
-            );
+              : reden === 'lijsten' ? tr('winner.opgeblazenLijsten')
+                : reden === 'streaming' ? tr('winner.opgeblazenStreaming')
+                  : tr('winner.opgeblazenBijgestuurd', { cijfer: fmt(oordeel.tmdb) });
+            return <p className="opgeblazen-melding">{tr('winner.opgeblazen', { waarom })}</p>;
           })()}
           {/* Eén hoofdknop; de rest is rustige tekst */}
           <div className="wacties">

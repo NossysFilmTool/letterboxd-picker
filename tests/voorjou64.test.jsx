@@ -234,10 +234,10 @@ describe('de meetlat: eerlijk per bekendheid, en per onderdeel', () => {
     const stappen = [];
     const uit = await meetOnderdelen({ watchlist: [], meta, ratedFilms }, { onVoortgang: (n, totaal, wat) => stappen.push([n, totaal, wat]), pauze: async () => {} });
     expect(uit.genoeg).toBe(true);
-    expect(uit.onderdelen.map((o) => o.onderdeel)).toEqual(['relatief', 'lift', 'kalibratie', 'bewijs']);
+    expect(uit.onderdelen.map((o) => o.onderdeel)).toEqual(['relatief', 'lift', 'kalibratie', 'bijsturen']);
     expect(uit.onderdelen.every((o) => Number.isInteger(o.verschil))).toBe(true);
     expect(stappen[0]).toEqual([0, 5, null]);
-    expect(stappen.at(-1)).toEqual([4, 5, 'bewijs']);
+    expect(stappen.at(-1)).toEqual([4, 5, 'bijsturen']);
   });
 
   it('het jaarboek: wat elk onderdeel oplevert, en hoe Voor jou je sterren leest', async () => {
@@ -289,34 +289,34 @@ describe('je hartjes uit de export', () => {
   });
 });
 
-describe('een hoog cijfer van weinig stemmen moet zich bewijzen', () => {
+describe('een onzeker cijfer moet zich bewijzen', () => {
   beforeEach(() => { cleanup(); seed(); });
   afterEach(() => { delete global.fetch; });
   const jaar = new Date().getFullYear();
   // Succubus: 8,3 bij TMDB van 281 stemmen, 4,7 bij IMDb. Lijsten en
-  // bioscoop zien er gewoon uit, dus geen van de signalen slaat aan.
+  // bioscoop zien er gewoon uit, dus geen van de signalen slaat aan; het
+  // bijsturen (een jonge film, weinig stemmen, een 8+) maakt hem onzeker.
   const succubus = { vote: 8.3, votes: 281, year: jaar - 2, lijsten: 60, bios: true };
 
-  it('altijd IMDb erbij, en zonder IMDb telt een nieuw cijfer nog niet mee', async () => {
-    const { opgeblazenReden, moetBewijzen, vroegCijfer, vraagImdb, beoordeelCijfer } = await import('../src/lib/opgeblazen.js');
-    expect(opgeblazenReden(succubus)).toBeNull();
-    expect(moetBewijzen(succubus)).toBe(true);
+  it('altijd IMDb erbij, en zonder IMDb telt een onzeker cijfer nog niet mee', async () => {
+    const { signaal, onzeker, vraagImdb, beoordeelCijfer } = await import('../src/lib/opgeblazen.js');
+    expect(signaal(succubus)).toBeNull();
+    expect(onzeker(succubus)).toBe(true);
     expect(vraagImdb(succubus)).toBe(true);
-    expect(vraagImdb({ vote: 8.3, votes: 5000, lijsten: 900, bios: true })).toBe(false);
-    expect(vraagImdb({ vote: 6.8, votes: 281 })).toBe(false);
-    // met IMDb: oneens, IMDb telt; of IMDb bevestigt, en het cijfer staat
+    expect(vraagImdb({ vote: 8.3, votes: 5000, year: 2010, lijsten: 900, bios: true })).toBe(false);
+    expect(vraagImdb({ vote: 6.8, votes: 281, year: jaar - 12 })).toBe(false);
+    // met IMDb: oneens, IMDb telt; of IMDb bevestigt, en het gemiddelde telt
     expect(beoordeelCijfer({ ...succubus, imdb: 4.7 })).toMatchObject({ opgeblazen: 'oneens', cijfer: 4.7 });
-    expect(beoordeelCijfer({ ...succubus, imdb: 7.6 })).toMatchObject({ opgeblazen: null, cijfer: 8.3 });
-    // zonder IMDb: nog niet getoetst (de meetlat kan dat uitzetten)
-    expect(beoordeelCijfer(succubus)).toMatchObject({ opgeblazen: null, cijfer: 8.3, ongetoetst: true });
-    expect(beoordeelCijfer(succubus, { vroeg: false }).ongetoetst).toBeUndefined();
-    // drie jaar of ouder: door filmliefhebbers beoordeeld, het cijfer staat
-    expect(vroegCijfer({ ...succubus, year: jaar - 3 })).toBe(false);
-    expect(beoordeelCijfer({ ...succubus, year: jaar - 3 }).ongetoetst).toBeUndefined();
+    expect(beoordeelCijfer({ ...succubus, imdb: 7.6 })).toMatchObject({ opgeblazen: null, bevestigd: true });
+    // zonder IMDb: nog niet getoetst (de meetlat kan het bijsturen uitzetten)
+    expect(beoordeelCijfer(succubus)).toMatchObject({ opgeblazen: null, ongetoetst: true });
+    expect(beoordeelCijfer(succubus, { bijsturen: false }).ongetoetst).toBe(false);
+    // een oude kleine film is door filmliefhebbers beoordeeld: geen twijfel
+    expect(beoordeelCijfer({ ...succubus, year: jaar - 25 }).ongetoetst).toBe(false);
   });
 
   it('Voor jou: zonder IMDb geen voorsprong, met IMDb valt hij af', async () => {
-    const { scoorKandidaten, bepaalSeeds, STANDAARD_OPTIES } = await import('../src/lib/kandidaten.js');
+    const { scoorKandidaten, bepaalSeeds, STANDAARD_OPTIES, DETAIL_VERSIE } = await import('../src/lib/kandidaten.js');
     const { buildTaste } = await import('../src/lib/taste.js');
     const { degelijk, gedempt } = await import('../src/lib/foryou.js');
     const f = (id, title, year, vote, votes) => ({ id, title, year, vote, votes, genre_ids: [27] });
@@ -328,16 +328,16 @@ describe('een hoog cijfer van weinig stemmen moet zich bewijzen', () => {
     const ratedFilms = [film('a|2000', 5), film('b|2001', 4.5), film('c|2002', 4.5)];
     const basis = { watchlist: [], meta, ratedFilms, seeds: bepaalSeeds({ watchlist: [], ratedFilms, meta }), regisseurs: [], taste: buildTaste({ watchlist: [], ratedFilms, meta }), uitleg: (k) => k };
     const zonder = Object.fromEntries(scoorKandidaten(basis).recs.map((r) => [r.title, r]));
-    expect(zonder.Succubus).toMatchObject({ onbetrouwbaar: true, weinig: true });
-    expect(zonder.Succubus.redenen).toContain('verken.weinigUitleg');
+    expect(zonder.Succubus).toMatchObject({ onbetrouwbaar: true, tmdbVote: 8.3 });
+    expect(zonder.Succubus.redenen).toContain('verken.onzekerUitleg');
     expect(gedempt(zonder.Succubus)).toBe(6.2); // dus niet in Top voor jou
     // een oudere kleine film met een hoog cijfer blijft gewoon staan
     expect(zonder['Oude Parel'].onbetrouwbaar).toBeUndefined();
     // de meetlat kan het onderdeel uitzetten
-    const uit = Object.fromEntries(scoorKandidaten({ ...basis, opties: { ...STANDAARD_OPTIES, bewijs: false } }).recs.map((r) => [r.title, r]));
+    const uit = Object.fromEntries(scoorKandidaten({ ...basis, opties: { ...STANDAARD_OPTIES, bijsturen: false } }).recs.map((r) => [r.title, r]));
     expect(uit.Succubus.onbetrouwbaar).toBeUndefined();
     // met IMDb: oneens, en onder de 6,5 komt hij in geen enkele rij meer
-    const det = (extra) => ({ v: 3, regio: 'NL', at: Date.now(), runtime: 103, flat: [], lijsten: 60, bios: true, ...extra });
+    const det = (extra) => ({ v: DETAIL_VERSIE, regio: 'NL', at: Date.now(), runtime: 103, flat: [], lijsten: 60, bios: true, ...extra });
     const met = Object.fromEntries(scoorKandidaten({ ...basis, details: { 20: det({ imdb: 4.7 }) } }).recs.map((r) => [r.title, r]));
     expect(met.Succubus).toMatchObject({ opgeblazen: 'oneens', vote: 4.7, tmdbVote: 8.3 });
     expect(degelijk(met.Succubus)).toBe(false);

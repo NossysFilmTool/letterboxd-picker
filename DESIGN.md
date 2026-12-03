@@ -137,7 +137,8 @@ app kunnen zijn? Dan is het nog niet af.
 - De hoofdfilm komt uit je eigen lijst (`src/lib/voorpagina.js`): een
   speelfilm die je nog niet zag. Korter dan 40 minuten is een korte film, en
   die is nooit de hoofdfilm. Wat telt: een cijfer dat je kunt vertrouwen
-  (gedempt bij weinig stemmen, nooit opgeblazen), je smaak (het
+  (bijgestuurd, licht gedempt bij weinig stemmen, nooit een onzeker
+  cijfer zonder IMDb), je smaak (het
   matchpercentage van Voor jou, zwaarder zodra je profiel genoeg sterren
   heeft), op je diensten, net binnen, vanavond nog uit en een filmbeeld.
   Doordeweeks liever geen lange zit, op vrijdag en zaterdag juist wel.
@@ -236,8 +237,8 @@ app kunnen zijn? Dan is het nog niet af.
   beeld dat een fractie danst, donkere hoeken. Alleen daar; de vaste korrel
   over de rest van de tool blijft stil. Het doek is 2.39:1, op een telefoon
   16:9, anders wordt het een streep.
-- Alles is echt: geen verzonnen stemmen of quotes. Een opgeblazen
-  TMDB-cijfer staat er grijs bij, met "verdacht hoog".
+- Alles is echt: geen verzonnen stemmen of quotes. Een opgeblazen of nog
+  onzeker TMDB-cijfer staat er grijs bij, met "verdacht hoog".
 - De balk bovenin loopt mee en zet de volgende film in beeld; hoe lang hangt
   af van de akten en de leestijd. Tik op het doek om de akten over te slaan,
   nog eens voor de volgende film, links voor de vorige. Spatie pauzeert,
@@ -339,8 +340,9 @@ app kunnen zijn? Dan is het nog niet af.
   (bekend, maar niet de klassiekers die iedereen al zag), parels met weinig
   stemmen (gezocht op de meeste stemmen binnen die band, niet op het hoogste
   cijfer, want daar staan de fanclubs bovenaan), en wat er op de eigen
-  diensten staat. Wat je al kent of in Voor jou afwees, en elk opgeblazen
-  cijfer (fans of bots), valt af. Wat TMDB aanraadt bij films van 2 sterren
+  diensten staat. Wat je al kent of in Voor jou afwees, en elk onzeker
+  cijfer zonder IMDb (lib/opgeblazen.js), valt af. Het cijfer zelf is
+  bijgestuurd (lib/bijsturen.js). Wat TMDB aanraadt bij films van 2 sterren
   of minder, zakt.
 - De score: een cijfer waarop een groep kan bouwen (gedempt naar het aantal
   stemmen), hoe sterk en langs hoeveel wegen een film werd aangeraden, de

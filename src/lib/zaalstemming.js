@@ -11,7 +11,7 @@
 // Gasten kunnen hun eigen Letterboxd laten meetellen (lib/zaalgasten.js),
 // en als de gastheer dat wil zelf een film voordragen (hieronder).
 import { PROXY_URL, genreNaam } from './tmdb.js';
-import { appScore, pickWinner } from './pick.js';
+import { toonCijfer, pickWinner } from './pick.js';
 import { metZaal } from './zaalgasten.js';
 
 export const zaalBeschikbaar = () => !!PROXY_URL;
@@ -119,12 +119,16 @@ export function youtubeId(url) {
 // Wat de telefoons van een film te zien krijgen. Een aanrader (niet van de
 // lijst) draagt waarom: bij hoeveel films op de lijst TMDB hem aanraadt, of
 // dat het een parel is (hoog cijfer, weinig stemmen). Het TMDB-nummer gaat
-// mee voor het kaartje op de telefoons; voor: wie hem voordroeg.
+// mee voor het kaartje op de telefoons; voor: wie hem voordroeg. Het cijfer
+// zoals de tool het toont (lib/pick.js toonCijfer): de ShutterScore vanaf
+// twee bronnen, anders het TMDB-cijfer (scoreBron 'TMDB').
 export function filmVoorZaal(f, m, aanrader = null, voor = null) {
+  const cijfer = toonCijfer(m);
   const film = {
     key: f.key, name: f.name, year: f.year || null, id: m?.id || null,
     poster: m?.poster || null, runtime: m?.runtime || null,
-    trailer: youtubeId(m?.trailer), score: appScore(m),
+    trailer: youtubeId(m?.trailer), score: cijfer?.waarde ?? null,
+    ...(cijfer && !cijfer.app ? { scoreBron: 'TMDB' } : {}),
   };
   if (aanrader) {
     Object.assign(film, { aanrader: true, bronnen: aanrader.bronnen || 0, via: (aanrader.via || []).slice(0, 2), parel: !!aanrader.parel, votes: m?.votes || null });

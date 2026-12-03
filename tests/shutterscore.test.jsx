@@ -17,7 +17,8 @@ describe('ShutterScore 2', () => {
     expect(mcOpTien(90)).toBeCloseTo(8.26, 2);
     // Het voorbeeld uit het advies: IMDb 7,0 en TMDB 7,1 geven 7,1. Met
     // Metacritic 65 erbij zakte hij naar 6,9, alleen door de schaal; nu 7,0
-    const film = { vote: 7.1, votes: 5000, ext: { imdb: 7.0, imdbVotes: 40000 } };
+    // een oude film met veel stemmen: TMDB stuurt bijna niet bij (lib/bijsturen.js)
+    const film = { vote: 7.1, votes: 5000, year: 2000, ext: { imdb: 7.0, imdbVotes: 40000 } };
     expect(appScore(film)).toBe(7.1);
     expect(appScore({ ...film, ext: { ...film.ext, mc: 65 } })).toBe(7.0);
     // Critici die een film echt afkraken, tellen nog steeds zwaar
@@ -53,7 +54,7 @@ describe('ShutterScore 2', () => {
 
   it('voorlopig: bij elkaar minder dan duizend stemmen, en het cijfer blijft staan', async () => {
     const { scoreVoorlopig, appScore } = await import('../src/lib/pick.js');
-    const klein = { vote: 7.6, votes: 80, ext: { imdb: 7.4, imdbVotes: 600, mc: 70 } };
+    const klein = { vote: 7.6, votes: 80, year: 2000, ext: { imdb: 7.4, imdbVotes: 600, mc: 70 } };
     expect(scoreVoorlopig(klein)).toBe(true);
     expect(appScore(klein)).toBe(7.4); // niet naar het midden getrokken
     expect(scoreVoorlopig({ ...klein, ext: { ...klein.ext, imdbVotes: 950 } })).toBe(false); // 950 + 80
@@ -118,7 +119,7 @@ describe('ShutterScore 2', () => {
   it('Voor jou: een opgeblazen film moet 6,5 halen', async () => {
     const { degelijk } = await import('../src/lib/foryou.js');
     expect(degelijk({ vote: 6.2, votes: 3000 })).toBe(true);
-    expect(degelijk({ vote: 6.2, votes: 3000, opgeblazen: 'publiek' })).toBe(false);
-    expect(degelijk({ vote: 6.6, votes: 3000, opgeblazen: 'publiek' })).toBe(true);
+    expect(degelijk({ vote: 6.2, votes: 3000, opgeblazen: 'oneens' })).toBe(false);
+    expect(degelijk({ vote: 6.6, votes: 3000, opgeblazen: 'oneens' })).toBe(true);
   });
 });

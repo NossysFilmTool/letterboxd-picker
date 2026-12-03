@@ -10,7 +10,10 @@ import Sterren from './Sterren.jsx';
 export default function RecTile({ film: r, i = 0, voorkeur = [], reden = null, uitleg = false, onOpen, onShortlist, onSkip, onGezien }) {
   const { t: tr, lang } = useT();
   const [sterrenOpen, setSterrenOpen] = useState(false);
-  const score = r.vote ? (lang === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote)) : null;
+  // Het TMDB-cijfer zoals TMDB het geeft (Voor jou rekent met het bijgestuurde,
+  // lib/bijsturen.js); zette IMDb het recht, dan dat cijfer
+  const getal = r.opgeblazen ? r.vote : (r.tmdbVote ?? r.vote);
+  const score = getal ? (lang === 'nl' ? String(getal).replace('.', ',') : String(getal)) : null;
   // Waar is hij nu te streamen? Bij voorkeur op een van jouw diensten, anders de eerste.
   const prov = r.flat?.length ? (r.flat.find((p) => voorkeur.includes(p)) || r.flat[0]) : null;
   return (
@@ -53,10 +56,10 @@ export default function RecTile({ film: r, i = 0, voorkeur = [], reden = null, u
             <span>{r.year || ''}</span>
             {score ? (
               r.onbetrouwbaar
-                ? <span className="verdacht" title={r.weinig ? tr('verken.weinigKort', { n: r.votes }) : tr('verken.opgeblazenKort')}>{score}?</span>
+                ? <span className="verdacht" title={tr('verken.onzekerKort')}>{score}?</span>
                 : r.opgeblazen
                   // IMDb zette het opgeblazen TMDB-cijfer recht: dit is het IMDb-cijfer
-                  ? <span className="verdacht" title={tr(r.opgeblazen === 'publiek' ? 'verken.opgeblazenPubliekKort' : 'verken.opgeblazenImdbKort', { tmdb: lang === 'nl' ? String(r.tmdbVote).replace('.', ',') : String(r.tmdbVote) })}>{score}</span>
+                  ? <span className="verdacht" title={tr('verken.opgeblazenImdbKort', { tmdb: lang === 'nl' ? String(r.tmdbVote).replace('.', ',') : String(r.tmdbVote) })}>{score}</span>
                   : <span>{score}</span>
             ) : null}
           </span>

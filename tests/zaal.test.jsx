@@ -211,7 +211,8 @@ describe('Zaalstemming', () => {
     const { zoekAanraders } = await import('../src/lib/aanraders.js');
     const films = {
       701: { ...tmdbFilm(701, 'Tandenfee', 2025, { vote: 8.5, votes: 67, lijsten: 21 }), imdb_id: 'tt701' },
-      702: { ...tmdbFilm(702, 'Kleine Parel', 2019, { vote: 8.1, votes: 62, lijsten: 21 }), imdb_id: 'tt702' },
+      // een horrorfilm: daar staat TMDB nog wat hoger (lib/bijsturen.js), dus onzeker
+      702: { ...tmdbFilm(702, 'Kleine Parel', 2019, { vote: 8.1, votes: 62, lijsten: 21, genres: ['Horror'] }), imdb_id: 'tt702' },
       703: tmdbFilm(703, 'Oneens', 2016, { vote: 7.8, votes: 500 }),
       704: tmdbFilm(704, 'Gewoon Een', 2010, { vote: 7.4, votes: 3000 }),
       705: tmdbFilm(705, 'Gewoon Twee', 2005, { vote: 7.3, votes: 3000 }),
@@ -287,7 +288,8 @@ describe('Zaalstemming', () => {
       303: tmdbFilm(303, 'Reeks Een', 2005, { vote: 8.0, votes: 5000, collectie: 9 }),
       304: tmdbFilm(304, 'Reeks Twee', 1985, { vote: 7.9, votes: 5000, collectie: 9 }),
       305: tmdbFilm(305, 'Gewoon', 1975, { vote: 7.4, votes: 3000 }),
-      306: tmdbFilm(306, 'Kleine Parel', 2019, { vote: 7.6, votes: 400 }),
+      // een oudere parel: bij een jonge met 400 stemmen staat TMDB te hoog (lib/bijsturen.js)
+      306: tmdbFilm(306, 'Kleine Parel', 2005, { vote: 7.6, votes: 400 }),
     };
     const ontdek = async () => ({ results: Object.values(films).map((f) => gevonden(f)) });
     const zoek = (extra = {}) => metTmdb(films, () => zoekAanraders({

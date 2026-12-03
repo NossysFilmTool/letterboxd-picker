@@ -219,7 +219,7 @@ describe('de naam', () => {
     const { NAAM, SCORE } = await import('../src/lib/merk.js');
     expect(t('nav.huis')).toBe(NAAM);
     expect(t('setup.versionLine', { v: '6.0.0' })).toBe(`${NAAM}, versie 6.0.0`);
-    expect(t('sort.appScore')).toContain(SCORE);
+    expect(t('winner.appScoreVoorlopig')).toContain(SCORE);
     setLang('en');
     expect(t('kaartje.gevondenKnop')).toBe(`Found via ${NAAM}`);
     setLang('nl');

@@ -55,8 +55,9 @@ function cijfersVan(meta, tr) {
   if (meta.ext?.imdb != null) uit.push({ waarde: meta.ext.imdb, decimalen: 1, label: 'IMDb' });
   if (meta.ext?.rt != null) uit.push({ waarde: meta.ext.rt, decimalen: 0, suffix: '%', label: 'Rotten Tomatoes' });
   if (meta.vote != null) {
-    // Een opgeblazen TMDB-cijfer (fans of bots) tellen we niet op als feit
-    const twijfel = !!beoordeelCijfer(meta).opgeblazen;
+    // Een opgeblazen of nog onzeker TMDB-cijfer tellen we niet op als feit
+    const oordeel = beoordeelCijfer(meta);
+    const twijfel = !!(oordeel.opgeblazen || oordeel.ongetoetst);
     uit.push({ waarde: meta.vote, decimalen: 1, label: twijfel ? tr('avond.pitchTmdbTwijfel') : 'TMDB', twijfel });
   }
   return uit;

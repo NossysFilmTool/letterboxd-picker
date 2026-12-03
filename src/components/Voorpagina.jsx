@@ -1,7 +1,7 @@
 import { Clapperboard } from 'lucide-react';
 import { IMG } from '../lib/tmdb.js';
 import { useT, decimaal } from '../lib/i18n.js';
-import { fmtScore, appScore, aantalBronnen, scoreVoorlopig } from '../lib/pick.js';
+import { fmtScore, toonCijfer, scoreVoorlopig } from '../lib/pick.js';
 import { drukletters } from '../lib/kaartje.js';
 import { useFilmkleur } from '../lib/filmkleur.js';
 import { sterrenTekst } from './Kaartjesdoos.jsx';
@@ -58,7 +58,8 @@ export function Hoofdfilm({ keuze, aanvang, onKaartje, onAnder, bezig, voorfilm 
   const { film, m, dienst, reden } = keuze;
   const kleur = useFilmkleur(m.poster);
   const einde = m.runtime ? new Date(aanvang.getTime() + m.runtime * 60000) : null;
-  const ns = appScore(m);
+  // ShutterScore vanaf twee bronnen, anders het TMDB-cijfer zoals TMDB het geeft
+  const c = toonCijfer(m);
   const redenTekst = (() => {
     const klaar = einde ? klok(einde, lang) : '';
     switch (reden.soort) {
@@ -98,10 +99,10 @@ export function Hoofdfilm({ keuze, aanvang, onKaartje, onAnder, bezig, voorfilm 
         <p className="hoofdfilm-meta meta">
           {film.year ? <span>{film.year}</span> : null}
           {m.runtime ? <span>{m.runtime} min</span> : null}
-          {ns != null ? (
+          {c ? (
             <span>
-              {aantalBronnen(m) >= 2 ? tr('winner.appScore') : 'TMDB'} {fmtScore(ns)}
-              {aantalBronnen(m) >= 2 && scoreVoorlopig(m) ? ` (${tr('winner.voorlopig')})` : ''}
+              {c.app ? tr('winner.appScore') : 'TMDB'} {fmtScore(c.waarde)}
+              {c.app && scoreVoorlopig(m) ? ` (${tr('winner.voorlopig')})` : ''}
             </span>
           ) : null}
           {dienst ? <span>{tr('voorpagina.nuOp', { p: dienst })}</span> : null}
@@ -123,7 +124,7 @@ export function Programmaregels({ regels, meta, onKies }) {
     <ul className="programmaregels">
       {regels.map(({ film, dienst, sinds }) => {
         const m = meta[film.key] || {};
-        const ns = appScore(m);
+        const c = toonCijfer(m);
         const d = new Date(sinds);
         return (
           <li key={film.key}>
@@ -136,7 +137,7 @@ export function Programmaregels({ regels, meta, onKies }) {
                 <span className="programmaregel-sub">
                   <span>{dienst}</span>
                   {m.runtime ? <span>{m.runtime} min</span> : null}
-                  {ns != null ? <span>{fmtScore(ns)}</span> : null}
+                  {c ? <span>{fmtScore(c.waarde)}</span> : null}
                 </span>
               </span>
               {m.poster ? <img src={IMG(m.poster, 'w154')} alt="" loading="lazy" /> : <span className="programmaregel-leeg"><Clapperboard size={16} strokeWidth={1.4} aria-hidden="true" /></span>}
