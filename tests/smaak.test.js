@@ -2,7 +2,11 @@
 // scheefheid naar leeftijd, het tijdperk en de taal. Losse functies, snel.
 import { describe, it, expect } from 'vitest';
 import { buildTaste, matchScore, leeftijdScheefheid, leeftijdGroep } from '../src/lib/taste.js';
-import { beoordeelCijfer } from '../src/lib/opgeblazen.js';
+import { beoordeelCijfer, matchCijfer } from '../src/lib/opgeblazen.js';
+import { maakBeoordelaar } from '../src/lib/zoekzeef.js';
+import { smaakVan } from '../src/lib/voorpagina.js';
+import { kandidaatVoorSessie, scoorKandidaten } from '../src/lib/samen.js';
+import { maakProfiel } from '../src/lib/zaalgasten.js';
 
 const NU = 2026.5;
 // Films met veel stemmen en een middenjaar: dan stuurt de bijsturing het
@@ -88,5 +92,60 @@ describe('tijdperk en taal', () => {
     expect(t(0.1, 'fr')).toBeCloseTo(0.2);
     // vooral niet-Engels: dan zakt Engels
     expect(t(0.9, 'en')).toBeCloseTo(0.2);
+  });
+});
+
+describe('overal dezelfde match', () => {
+  const smaak = {
+    genres: { Drama: 0.5 }, genreVoorkeur: { Drama: 0.3 }, decadeVoorkeur: { 2020: 0.4, 1970: -0.2 }, themes: {}, topThemes: [],
+    nietEngels: 0.35, medianVotes: 3000, sterk: true, leeftijd: { nu: NU, per: [0.2, 0.2, 0.1, -0.1, -0.3] },
+  };
+  const films = [
+    { id: 1, title: 'Degelijk', year: 2022, vote: 7.4, votes: 2500, lang: 'en' },
+    // een hoog cijfer van weinig stemmers, nieuw en Spaans: onzeker
+    { id: 2, title: 'Opgeblazen', year: 2026, vote: 8.6, votes: 150, lang: 'es' },
+    { id: 3, title: 'Klassieker', year: 1975, vote: 8.2, votes: 3000, lang: 'en' },
+    { id: 4, title: 'Weinig stemmen', year: 2019, vote: 7.6, votes: 60, lang: 'fr' },
+  ];
+
+  it('Zoeken, Vanavond en Filmavond geven dezelfde film hetzelfde percentage', () => {
+    const beoordeel = maakBeoordelaar({ taste: smaak, extVan: () => null, isGezien: () => false, isBekend: () => false, ratings: {} });
+    films.forEach((f) => {
+      const m = { ...f, genres: ['Drama'] };
+      const verwacht = matchScore({ ...m, ...matchCijfer(m) }, smaak).score;
+      // Zoeken: een TMDB-zoekresultaat
+      expect(beoordeel({ ...f, genre_ids: [18] }).score).toBe(verwacht);
+      // Vanavond: de hoofdfilm en de voorfilm
+      expect(smaakVan(m, smaak).pct).toBe(verwacht);
+      // Filmavond: de sessie draagt het kale cijfer, het toestel rekent om
+      const k = kandidaatVoorSessie({ key: `${f.title}|${f.year}`, name: f.title, year: f.year }, m);
+      expect(scoorKandidaten([k], smaak)[k.key].s).toBe(verwacht);
+    });
+  });
+
+  it('een onzeker cijfer telt overal als neutraal, een zeker als het cijfer van de tool', () => {
+    expect(matchCijfer(films[1])).toEqual({ vote: 6.2, onbetrouwbaar: true });
+    expect(matchCijfer(films[0])).toEqual({ vote: beoordeelCijfer(films[0]).cijfer, onbetrouwbaar: false });
+    // met IMDb als tweede mening is hij niet langer onzeker
+    expect(matchCijfer({ ...films[1], imdb: 7.9 }).onbetrouwbaar).toBe(false);
+  });
+
+  it('ook het profiel van een gast haalt taal en bekendheid uit de favorieten', () => {
+    const meta = {}; const ratedFilms = []; const watchlist = [];
+    for (let i = 0; i < 20; i++) {
+      const key = `fav ${i}|2015`;
+      meta[key] = { id: i + 1, year: 2015, vote: 7.5, votes: 5000, country: 'US', genres: ['Drama'] };
+      ratedFilms.push({ key, name: `Fav ${i}`, year: 2015, rating: 4.5 });
+    }
+    for (let i = 0; i < 40; i++) {
+      const key = `wens ${i}|2018`;
+      meta[key] = { id: 100 + i, year: 2018, vote: 7, votes: 300, country: 'FR', genres: ['Drama'] };
+      watchlist.push({ key, name: `Wens ${i}`, year: 2018 });
+    }
+    const { smaak: gast } = maakProfiel({ watchlist, ratedFilms, meta });
+    expect(gast.nietEngels).toBe(0);
+    expect(gast.medianVotes).toBe(5000);
+    // zonder die instelling trok de watchlist het profiel naar Frans en klein
+    expect(buildTaste({ watchlist, ratedFilms, meta }).nietEngels).toBeGreaterThan(0.5);
   });
 });

@@ -7,7 +7,7 @@ import { kenmerken, scoorMetModel, modelGeldig, STRAF_GEWICHT } from './kenmerke
 import { beoordeelCijfer, signaal, NEUTRAAL_CIJFER } from './opgeblazen.js';
 import { getLang } from './i18n.js';
 import { themaNamen } from './trefwoorden.js';
-import { buildTaste, matchScore } from './taste.js';
+import { buildTaste, matchScore, SMAAK_OPTIES } from './taste.js';
 import { plekGewicht, rangschikRegisseurs, rangschikMakers, pastInOeuvre, sorteerOpSterkte } from './rows.js';
 import { degelijk } from './foryou.js';
 import { motorOordelen } from './oordeel.js';
@@ -32,7 +32,7 @@ export const detailVers = (d, regio, nu = Date.now()) => !!d && d.regio === regi
 // onzeker cijfer telt pas met IMDb (lib/bijsturen.js, lib/opgeblazen.js).
 // Uit: het kale TMDB-cijfer, alleen de signalen wekken twijfel.
 export const STANDAARD_OPTIES = {
-  kruis: true, anti: true, idf: true, regisseur: true, regisseurs: 12, watchlist: 0.4, profielFav: true,
+  kruis: true, anti: true, idf: SMAAK_OPTIES.idf, regisseur: true, regisseurs: 12, watchlist: 0.4, profielFav: SMAAK_OPTIES.profielUitFavorieten,
   relatief: true, hartjes: true, herkijken: true, recent: true, lift: true, kalibratie: true, makers: true, bijsturen: true,
 };
 // De onderdelen die de meetlat een voor een kan uitzetten (Jaarboek)

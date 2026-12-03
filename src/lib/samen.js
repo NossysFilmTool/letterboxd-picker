@@ -6,7 +6,8 @@
 // via TMDB) en rekent per kandidaat een score uit met dezelfde matchScore als
 // Voor jou. Alleen die scores gaan naar de sessie. De gastheer ziet zo per
 // film hoe goed hij bij ieder past, en kiest.
-import { buildTaste, matchScore } from './taste.js';
+import { buildTaste, matchScore, SMAAK_OPTIES } from './taste.js';
+import { matchCijfer } from './opgeblazen.js';
 
 // Wat er per kandidaat mee de sessie in gaat: genoeg om op een ander toestel
 // te scoren, niet meer.
@@ -45,11 +46,16 @@ export function informatieveRatings(ratedFilms, max = 120) {
     .map(({ f }) => f);
 }
 
-// De sessiekandidaat in de vorm die matchScore verwacht
-const alsKandidaat = (k) => ({
-  vote: k.vote, votes: k.votes, year: k.year, lang: k.lang || undefined,
-  genres: k.genres || [], keywords: (k.keywords || []).map((id) => ({ id })),
-});
+// De sessiekandidaat in de vorm die matchScore verwacht, met hetzelfde
+// cijfer als overal (matchCijfer): bijgestuurd, een onzeker cijfer neutraal.
+// De sessie draagt het kale TMDB-cijfer; elk toestel rekent het zelf om.
+const alsKandidaat = (k) => {
+  const film = {
+    vote: k.vote, votes: k.votes, year: k.year, lang: k.lang || undefined,
+    genres: k.genres || [], keywords: (k.keywords || []).map((id) => ({ id })),
+  };
+  return { ...film, ...matchCijfer(film) };
+};
 
 const OP_LIJST_BONUS = 12;
 
@@ -74,7 +80,7 @@ export function scoresUitExport(kandidaten, exp, meta) {
   const ratedFilms = exp.ratings?.films || [];
   const watchlist = exp.watchlist || [];
   const watched = exp.watched || [];
-  const smaak = buildTaste({ watchlist: watchlist.filter((f) => meta[f.key]), ratedFilms, meta });
+  const smaak = buildTaste({ watchlist: watchlist.filter((f) => meta[f.key]), ratedFilms, meta, ...SMAAK_OPTIES });
   const idsVan = (lijst) => new Set(lijst.map((f) => meta[f.key]?.id).filter(Boolean));
   return scoorKandidaten(kandidaten, smaak, {
     gezienKeys: new Set([...watched, ...ratedFilms].map((f) => f.key)),

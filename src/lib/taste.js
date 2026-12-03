@@ -69,6 +69,12 @@ function mengVoorkeur(voorkeur, volume, n, max = 0.9) {
   return uit;
 }
 
+// Hoe elk smaakprofiel gebouwd wordt, overal in de tool (Vanavond, Programma,
+// Jaarboek, de zaal en de gasten van Filmavond): trefwoorden naar zeldzaamheid
+// (idf), en taal en bekendheid uit je 4★+-films in plaats van uit alles wat
+// je bewaarde. Zo geeft dezelfde film overal dezelfde match.
+export const SMAAK_OPTIES = { idf: true, profielUitFavorieten: true };
+
 // Bij het tijdperk telt hoe vaak je een decennium kijkt voor de helft mee
 // (bij genres 10%). Gemeten op een echt profiel (558 beoordelingen, 83% van
 // de favorieten uit 2010 of later): met alleen de voorkeur bleef een

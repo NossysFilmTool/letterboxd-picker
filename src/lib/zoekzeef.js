@@ -9,7 +9,7 @@
 // (components: tabs/Zoekmachine.jsx).
 import { matchScore } from './taste.js';
 import { aantalBronnen } from './pick.js';
-import { beoordeelCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
+import { beoordeelCijfer, matchCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
 import { filmKey } from './storage.js';
 
 // Beste score: niet het kale TMDB-gemiddelde, maar de ShutterScore met TMDB
@@ -42,8 +42,8 @@ export function maakBeoordelaar({ taste, extVan = () => null, isGezien = () => f
     const key = filmKey(r.title, r.year);
     const gezien = !!isGezien(r, key);
     const bekend = gezien || !!isBekend(r, key);
-    // de match rekent zoals Voor jou: bijgestuurd, een onzeker cijfer neutraal
-    const match = matchScore({ ...r, vote: oordeel.ongetoetst ? NEUTRAAL_CIJFER : (cijfer ?? r.vote), tmdbVote: r.vote, opgeblazen: oordeel.opgeblazen, onbetrouwbaar: oordeel.ongetoetst }, taste);
+    // de match rekent zoals overal: bijgestuurd, een onzeker cijfer neutraal
+    const match = matchScore({ ...r, ...matchCijfer(metExt), tmdbVote: r.vote, opgeblazen: oordeel.opgeblazen }, taste);
     const uit = {
       ...metExt, ...match, appScore: cijfer, onzeker: oordeel.ongetoetst, bronnen: aantalBronnen(metExt),
       bekend, gezien, jouwScore: gezien ? ratings[key] ?? null : null,

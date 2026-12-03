@@ -37,7 +37,7 @@
 // Een beetje toeval zorgt dat twee avonden niet hetzelfde aanbieden als het
 // verschil klein is.
 import { GENRES, discover, fetchDetailById } from './tmdb.js';
-import { beoordeelCijfer, vraagImdb, onzeker } from './opgeblazen.js';
+import { beoordeelCijfer, matchCijfer, vraagImdb, onzeker } from './opgeblazen.js';
 import { bijgestuurd } from './bijsturen.js';
 import { filterPot, metStandaard } from './avondFilters.js';
 import { appScore } from './pick.js';
@@ -323,7 +323,8 @@ export async function zoekAanraders({
 
   // Een voorselectie op wat we al weten, dan de volledige filmdata ophalen.
   // De smaak telt hier half: zonder trefwoorden is de match nog grof.
-  const smaakVan = (film, vote, deel) => (smaak ? (matchScore({ ...film, vote }, smaak).score - 50) / deel : 0);
+  // Met hetzelfde cijfer als overal (matchCijfer): een onzeker cijfer neutraal
+  const smaakVan = (film, deel) => (smaak ? (matchScore({ ...film, ...matchCijfer(film) }, smaak).score - 50) / deel : 0);
   // Het TMDB-cijfer bijgestuurd (lib/bijsturen.js), zoals straks met de filmdata
   const cijferVan = (k) => bijgestuurd(k) ?? k.vote;
   const voor = [...kandidaten.values()]
@@ -332,7 +333,7 @@ export async function zoekAanraders({
     .map((k) => {
       const g = k.genre_ids || [];
       const v = zaalCijfer(cijferVan(k), k.votes) + aanbevolen(k, anti.get(k.id)) + 0.5 * pastBijStemmen(g, stemDeel)
-        + 0.5 * gemiddeld(g, tafelDeel) + smaakVan(k, cijferVan(k), 60) + bekendheid(k.votes) + eerderGetoond(getoond, k.id, nu) + rnd() * 0.4;
+        + 0.5 * gemiddeld(g, tafelDeel) + smaakVan(k, 60) + bekendheid(k.votes) + eerderGetoond(getoond, k.id, nu) + rnd() * 0.4;
       return { k, v };
     })
     .sort((a, b) => b.v - a.v);
@@ -372,7 +373,7 @@ export async function zoekAanraders({
       + looptijd;
     const s = zaalCijfer(cijfer, m.votes) + aanbevolen(k, anti.get(k.id))
       + 0.5 * pastBijStemmen(genres, stemDeel) + 0.5 * gemiddeld(genres, tafelDeel)
-      + smaakVan(m, cijfer, 30) + vanavond + bekendheid(m.votes)
+      + smaakVan({ ...m, imdb: mening?.imdb ?? null, mc: mening?.mc ?? null }, 30) + vanavond + bekendheid(m.votes)
       + eerderGetoond(getoond, m.id, nu)
       - (m.director && weg.regisseurs.has(m.director) ? 1.5 : 0);
     const key = filmKey(m.title, m.year);

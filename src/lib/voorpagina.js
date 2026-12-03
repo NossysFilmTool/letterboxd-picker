@@ -8,7 +8,7 @@
 import { avondRuimte } from './foryou.js';
 import { netBinnen } from './aanbod.js';
 import { matchScore } from './taste.js';
-import { beoordeelCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
+import { beoordeelCijfer, matchCijfer, NEUTRAAL_CIJFER } from './opgeblazen.js';
 import { GENRES, genreLabel } from './tmdb.js';
 
 // Korter dan dit is een korte film: geen hoofdfilm, wel een voorfilm (de
@@ -39,9 +39,9 @@ export function betrouwbaarCijfer(m) {
 const enGenre = (naam) => GENRES.find((g) => g.en === naam || g.nl === naam);
 export function smaakVan(m, taste) {
   if (!m || !taste?.genres) return null;
-  const vote = betrouwbaarCijfer(m);
-  // een neutraal cijfer in plaats van een onzeker: zonder jouw leeftijdsscheefheid
-  const { score } = matchScore({ vote, onbetrouwbaar: vote === NEUTRAAL_CIJFER, votes: m.votes, year: m.year, lang: m.lang, genres: m.genres, keywords: m.keywords }, taste);
+  // met hetzelfde cijfer als overal (matchCijfer); de extra demping van
+  // betrouwbaarCijfer is voor het kiezen van de hoofdfilm, niet voor de match
+  const { score } = matchScore({ ...matchCijfer(m), votes: m.votes, year: m.year, lang: m.lang, genres: m.genres, keywords: m.keywords }, taste);
   // dezelfde maat als de redenen bij het matchpercentage (taste.js)
   const gKaart = taste.genreVoorkeur || taste.genres;
   const dKaart = taste.decadeVoorkeur || taste.decades || {};

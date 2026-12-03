@@ -37,6 +37,18 @@ export const onzeker = (f) => groteCorrectie(f) || !!signaal(f);
 // Moet de tool IMDb erbij vragen? Precies dan.
 export const vraagImdb = onzeker;
 
+// Het cijfer waarmee de match (taste.js matchScore) rekent, overal hetzelfde:
+// het cijfer van de tool (bijgestuurd, met IMDb en Metacritic als die er
+// zijn), en een onzeker cijfer zonder tweede mening telt als neutraal. Dan
+// ook geen leeftijdsscheefheid (onbetrouwbaar). Voor jou doet in
+// scoorKandidaten hetzelfde, met daarbij het signaal van een verdachte reeks.
+//   f: { vote, votes, year, lang, genre_ids/genres, imdb?, mc?, ext? }
+export function matchCijfer(f) {
+  const o = beoordeelCijfer(f);
+  if (o.ongetoetst) return { vote: NEUTRAAL_CIJFER, onbetrouwbaar: true };
+  return { vote: o.cijfer ?? f?.vote ?? null, onbetrouwbaar: false };
+}
+
 // Het cijfer waarmee een onzekere film meetelt als er geen tweede mening is:
 // het neutrale vertrekpunt van de match (zelfde als de prior in taste.js)
 export const NEUTRAAL_CIJFER = 6.2;

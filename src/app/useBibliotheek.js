@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLS, useMetaStore } from '../lib/storage.js';
 import { volgAanbod } from '../lib/aanbod.js';
-import { buildTaste } from '../lib/taste.js';
+import { buildTaste, SMAAK_OPTIES } from '../lib/taste.js';
 import { motorOordelen } from '../lib/oordeel.js';
 
 // Je bibliotheek: wat je wilt zien, wat je zag en beoordeelde, wat je
@@ -64,14 +64,16 @@ export function useBibliotheek() {
     () => motorOordelen({ watchlist, ratedFilms: mergedRatedFilms, ratings: mergedRatings, likes, diary }),
     [watchlist, mergedRatedFilms, mergedRatings, likes, diary],
   );
-  const taste = useMemo(
-    () => buildTaste({ watchlist, ratedFilms: motor.ratedFilms, meta, shortlist, skipped }),
-    [watchlist, motor, meta, shortlist, skipped],
-  );
   const ignoredSet = useMemo(() => new Set(ignored), [ignored]);
   // De lijst zonder wat geen film is. Eén keer per wijziging, niet bij elke
   // render: alle schermen rekenen erop (de pot, de hoofdfilm, Voor jou)
   const zichtbareLijst = useMemo(() => watchlist.filter((f) => !ignoredSet.has(f.key)), [watchlist, ignoredSet]);
+  // Het ene smaakprofiel van de tool: Vanavond, Programma, Jaarboek, de zaal
+  // en Filmavond rekenen er allemaal mee (lib/taste.js SMAAK_OPTIES)
+  const taste = useMemo(
+    () => buildTaste({ watchlist: zichtbareLijst, ratedFilms: motor.ratedFilms, meta, shortlist, skipped, ...SMAAK_OPTIES }),
+    [zichtbareLijst, motor, meta, shortlist, skipped],
+  );
 
   const markeerAlsGezien = (key) => {
     setSeen((s) => (s.includes(key) ? s : [...s, key]));

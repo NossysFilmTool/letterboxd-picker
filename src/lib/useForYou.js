@@ -4,9 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GENRES, searchPersons, personFilms, makerFilms, fetchMakers, fetchSimilar, fetchRecommendations, discoverGems, discoverByKeywords, fetchDetailById, fetchDiensten, getRegion } from './tmdb.js';
 import { useLS } from './storage.js';
-import { buildTaste } from './taste.js';
 import { voegNieuweToe, rangschikRegisseurs, rangschikMakers } from './rows.js';
-import { bepaalSeeds, scoorKandidaten, detailVers, DETAIL_TTL, DETAIL_VERSIE, STANDAARD_OPTIES } from './kandidaten.js';
+import { bepaalSeeds, scoorKandidaten, detailVers, DETAIL_TTL, DETAIL_VERSIE } from './kandidaten.js';
 import { normaliseer, handtekening, zoekVragen } from './eigenrijen.js';
 import { useT } from './i18n.js';
 import { PRIJSLIJSTEN } from './prijzen.js';
@@ -191,10 +190,8 @@ export function useForYou(app, actief) {
     return d?.ext && detailVers(d, regio) ? d.ext : null;
   };
 
-  const taste = useMemo(
-    () => buildTaste({ watchlist, ratedFilms, meta, shortlist, skipped, idf: STANDAARD_OPTIES.idf, profielUitFavorieten: STANDAARD_OPTIES.profielFav }),
-    [watchlist, ratedFilms, meta, shortlist, skipped],
-  );
+  // Het smaakprofiel van de hele tool (app/useBibliotheek.js), niet een eigen
+  const { taste } = app;
 
   // Seeds met gewicht: films die jij 4+ gaf (5★ duwt harder dan 4★)
   const seeds = useMemo(

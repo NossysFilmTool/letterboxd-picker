@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { History, X, Sparkles } from 'lucide-react';
 import Winner from '../components/Winner.jsx';
-import { buildTaste } from '../lib/taste.js';
 import { GENRES, genreLabel, genreNaam, getRegion } from '../lib/tmdb.js';
 import { themaNamen } from '../lib/trefwoorden.js';
-import { meetlat, meetOnderdelen, STANDAARD_OPTIES } from '../lib/kandidaten.js';
+import { meetlat, meetOnderdelen } from '../lib/kandidaten.js';
 import { favorietVanaf, tegenvallerTot } from '../lib/oordeel.js';
 import { verzamelVoorbeelden, leerEnToets, watGeleerd } from '../lib/model.js';
 import { useLS } from '../lib/storage.js';
@@ -149,7 +148,7 @@ export default function Inzicht({ app }) {
   const fmtDatum = (ms) => { try { return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long' }).format(new Date(ms)); } catch { return ''; } };
 
   const smaak = useMemo(() => {
-    const tp = buildTaste({ watchlist, ratedFilms: app.motorRatedFilms || ratedFilms || [], meta, shortlist: shortlist || [], skipped: skipped || [], idf: STANDAARD_OPTIES.idf, profielUitFavorieten: STANDAARD_OPTIES.profielFav });
+    const tp = app.taste;
     const lblFromEn = (en) => { const gg = GENRES.find((x) => x.en === en); return gg ? genreLabel(gg) : en; };
     const g = Object.entries(tp.genres).map(([en, v]) => [lblFromEn(en), v]).sort((a, b) => b[1] - a[1]);
     const d = Object.entries(tp.decades).sort((a, b) => b[1] - a[1]);
@@ -163,7 +162,7 @@ export default function Inzicht({ app }) {
       medianVotes: tp.medianVotes,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- de genre- en themanamen volgen de taal
-  }, [watchlist, ratedFilms, meta, shortlist, skipped, lang]);
+  }, [app.taste, lang]);
 
   if (!watchlist.length) {
     return (

@@ -14,7 +14,7 @@
 // oordelen terug. De vraag groeit (eerst de pot, dan wat er na de
 // genrestemming nog ontbrak, dan de aanraders), zodat wie later aanhaakt
 // alles in één keer krijgt. Vlak voor het kiezen leest het scherm de oordelen.
-import { buildTaste } from './taste.js';
+import { buildTaste, SMAAK_OPTIES } from './taste.js';
 import { kandidaatVoorSessie, scoorKandidaten, informatieveRatings, ONDERGRENS } from './samen.js';
 import { maakHerkenner } from './gezien.js';
 import { leesOpslag } from './storage.js';
@@ -36,7 +36,7 @@ const uniek = (lijst) => [...new Set(lijst.filter(Boolean))];
 export function maakProfiel({ watchlist = [], watched = [], ratedFilms = [], extraGezien = [], meta = {}, bron = 'export', nu = Date.now() }) {
   const gezien = uniek([...watched.map((f) => f.key), ...ratedFilms.map((f) => f.key), ...extraGezien]);
   const lijst = uniek(watchlist.map((f) => f.key));
-  const smaak = buildTaste({ watchlist: watchlist.filter((f) => meta[f.key]), ratedFilms, meta });
+  const smaak = buildTaste({ watchlist: watchlist.filter((f) => meta[f.key]), ratedFilms, meta, ...SMAAK_OPTIES });
   return { v: 1, bron, at: nu, gezien, lijst, beoordeeld: ratedFilms.length, smaak };
 }
 
