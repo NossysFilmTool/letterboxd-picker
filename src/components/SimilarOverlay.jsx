@@ -108,7 +108,12 @@ export default function SimilarOverlay({ seed, seedMeta, app, onClose }) {
                     <button style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => openFilm(f)}>
                       <p style={{ color: 'var(--paper)', fontWeight: 600, fontSize: 14.5, lineHeight: 1.25 }}>{f.title}{f.year ? ` (${f.year})` : ''}</p>
                     </button>
-                    {f.vote != null && <p style={{ color: 'var(--fog-dim)', fontSize: 12.5, marginTop: 2 }}>TMDB {fmtScore(f.vote)}</p>}
+                    {f.vote ? (
+                      <p style={{ color: 'var(--fog-dim)', fontSize: 12.5, marginTop: 2 }}>
+                        {/* Een onzeker cijfer zonder IMDb krijgt een vraagteken, zoals in Voor jou */}
+                        {f.onzeker ? <span className="verdacht" title={tr('verken.onzekerKort')}>TMDB {fmtScore(f.vote)}?</span> : `TMDB ${fmtScore(f.vote)}`}
+                      </p>
+                    ) : null}
                     {f.opWatchlist && <span className="chip on-g" style={{ marginTop: 6, padding: '2px 8px', fontSize: 11 }}><Check size={11} /> {tr('similar.onList')}</span>}
                   </div>
                 </div>

@@ -77,6 +77,10 @@ export default function SamenGast({ code, pollMs = 10000 }) {
 
   if (fout) return wrap(<div className="card"><p className="big">{tr('remote.invalid')}</p></div>);
   if (!sessie) return wrap(<p>{tr('remote.loading')}</p>);
+  // Een gastheer zonder naam (de server zet dan 'host'): neutrale zinnen,
+  // zoals bij Op afstand, en geen "Jij kiest een film"
+  const host = sessie.host && sessie.host !== 'host' ? sessie.host : null;
+  const metHost = (sleutel) => (host ? tr(`samen.${sleutel}`, { host }) : tr(`samen.${sleutel}Zonder`));
 
   const winnaar = sessie.winner ? sessie.films.find((f) => f.key === sessie.winner) : null;
   if (winnaar) {
@@ -94,7 +98,7 @@ export default function SamenGast({ code, pollMs = 10000 }) {
     return wrap(
       <div className="card">
         <p className="big" style={{ marginBottom: 6 }}><Check size={18} style={{ verticalAlign: -3 }} /> {tr('samen.verstuurdTitel')}</p>
-        <p style={{ color: 'var(--fog)' }}>{tr('samen.verstuurdUitleg', { host: sessie.host })}</p>
+        <p style={{ color: 'var(--fog)' }}>{metHost('verstuurdUitleg')}</p>
         {top.length > 0 && (
           <>
             <p className="label" style={{ marginTop: 16, marginBottom: 8 }}>{tr('samen.jouwTop')}</p>
@@ -119,7 +123,7 @@ export default function SamenGast({ code, pollMs = 10000 }) {
   if (fase === 'kiezen') {
     return wrap(
       <>
-        <h1 className="samen-kop">{tr('samen.titel', { host: sessie.host })}</h1>
+        <h1 className="samen-kop">{metHost('titel')}</h1>
         <p style={{ color: 'var(--fog)', marginBottom: 16 }}>{tr('samen.kiesUitleg')}</p>
         <div className="poster-grid" style={{ marginBottom: 18 }}>
           {sessie.films.map((f) => {
@@ -151,7 +155,7 @@ export default function SamenGast({ code, pollMs = 10000 }) {
 
   return wrap(
     <>
-      <h1 className="samen-kop">{tr('samen.titel', { host: sessie.host })}</h1>
+      <h1 className="samen-kop">{metHost('titel')}</h1>
       <p style={{ color: 'var(--paper)', marginBottom: 8 }}>{tr('samen.uitleg', { host: sessie.host, count: sessie.films.length })}</p>
       <p style={{ color: 'var(--fog)', fontSize: 13.5, marginBottom: 18 }}>{tr('samen.exportHoe')}</p>
       <div className="card" style={{ display: 'grid', gap: 12 }}>
@@ -167,7 +171,7 @@ export default function SamenGast({ code, pollMs = 10000 }) {
           <button type="button" className="linkbtn" onClick={() => (naam.trim() ? setFase('kiezen') : setMelding(tr('remote.nameFirst')))}>{tr('samen.zonderExport')}</button>
         </div>
         {melding && <p style={{ color: 'var(--dot-o)', fontSize: 13 }}>{melding}</p>}
-        <p style={{ color: 'var(--fog-dim)', fontSize: 12.5 }}>{tr('samen.privacy', { host: sessie.host })}</p>
+        <p style={{ color: 'var(--fog-dim)', fontSize: 12.5 }}>{metHost('privacy')}</p>
       </div>
     </>,
   );

@@ -390,7 +390,14 @@ export default function Inzicht({ app }) {
                   {tr('inzicht.leerGebruik')} <span className="state">{geleerd.aan ? tr('inzicht.leerAan') : tr('inzicht.leerUit')}</span>
                 </button>
                 <p style={{ fontSize: 12, color: 'var(--fog-dim)', marginTop: 8 }}>
-                  {tr('inzicht.leerBron', { datum: fmtDatum(geleerd.at), fav: g.favorieten ?? 0, hoog: g.hoog ?? 0, laag: g.laag ?? 0, keuzes: (g.ja ?? 0) + (g.nee ?? 0) })}
+                  {/* Alleen wat er was, met het juiste meervoud: geen "1 films" of "0 lage beoordelingen" */}
+                  {tr('inzicht.leerBron', {
+                    datum: fmtDatum(geleerd.at),
+                    delen: new Intl.ListFormat(lang, { type: 'conjunction' }).format(
+                      [['fav', g.favorieten], ['hoog', g.hoog], ['laag', g.laag], ['keuzes', (g.ja ?? 0) + (g.nee ?? 0)]]
+                        .filter(([, n]) => n > 0).map(([soort, n]) => tr(`inzicht.leerDeel.${soort}`, { count: n, n })),
+                    ),
+                  })}
                 </p>
               </div>
             );

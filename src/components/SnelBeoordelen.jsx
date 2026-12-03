@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Plus, X, Eye, ArrowLeft, Clapperboard, SkipForward } from 'lucide-react';
 import { IMG } from '../lib/tmdb.js';
 import { useT } from '../lib/i18n.js';
+import { fmtScore, bronCijfer } from '../lib/pick.js';
 import { hoofdreden } from '../lib/redenen.js';
 import Sterren from './Sterren.jsx';
 
@@ -12,14 +13,15 @@ import Sterren from './Sterren.jsx';
 const VEEG = 90; // pixels slepen voor een keuze
 
 export default function SnelBeoordelen({ kandidaten, seededOnRatings, onWil, onNiet, onGezien, onSluit }) {
-  const { t: tr, lang } = useT();
+  const { t: tr } = useT();
   const [overgeslagen, setOvergeslagen] = useState(() => new Set());
   const [gedaan, setGedaan] = useState(0);
   const [sterrenOpen, setSterrenOpen] = useState(false);
   const [dx, setDx] = useState(0);
   const start = useRef(null);
   const film = kandidaten.find((f) => !overgeslagen.has(f.id));
-  const fmt = (v) => (lang === 'nl' ? String(v).replace('.', ',') : String(v));
+  // het cijfer van de bron, niet het bijgestuurde waarmee Voor jou rekent
+  const cijfer = bronCijfer(film);
 
   const kies = (soort) => {
     if (!film) return;
@@ -88,7 +90,7 @@ export default function SnelBeoordelen({ kandidaten, seededOnRatings, onWil, onN
               <p className="snel-meta meta">
                 {film.year ? <span>{film.year}</span> : null}
                 {film.runtime ? <span>{film.runtime} min</span> : null}
-                {film.vote ? <span>TMDB {fmt(film.vote)}</span> : null}
+                {cijfer ? <span>{cijfer.label} {film.onbetrouwbaar ? <span className="verdacht" title={tr('verken.onzekerKort')}>{fmtScore(cijfer.waarde)}?</span> : fmtScore(cijfer.waarde)}</span> : null}
                 {film.flat?.length ? <span>{tr('winner.nowOn', { p: film.flat.slice(0, 2).join(', ') })}</span> : null}
               </p>
               <p className="why">{hoofdreden(film, tr, seededOnRatings)}</p>

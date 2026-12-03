@@ -222,7 +222,8 @@ export function matchScore(cand, taste) {
   // ziet: het TMDB-cijfer zelf (tmdbVote), of dat van IMDb als het rechtgezet is
   const toon = cand.opgeblazen ? cand.vote : (cand.tmdbVote ?? cand.vote);
   if (cand.vote && adj >= 7.3) redenen.push(tt('taste.strongRated', { score: getLang() === 'nl' ? String(toon).replace('.', ',') : String(toon), n: n >= 1000 ? `${Math.round(n / 1000)}k` : n }));
-  if (cand.votes != null && cand.votes < 40) redenen.push(tt('taste.barelyRated', { count: cand.votes }));
+  // Zonder cijfer valt er niets met een korrel zout te nemen
+  if (cand.vote && cand.votes != null && cand.votes > 0 && cand.votes < 40) redenen.push(tt('taste.barelyRated', { count: cand.votes }));
   if (cand.votes && cand.votes < 3000 && taste.medianVotes < 8000) redenen.push(tt('taste.obscure'));
 
   // Het transparante recept: per component de genormaliseerde waarde (0..1),

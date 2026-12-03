@@ -43,10 +43,11 @@ export default function RemoteVote({ code, pollMs = 10000 }) {
     }
   };
 
-  // Poll pauzeert bij een verborgen tabblad en stopt zodra je stem verstuurd
-  // is of er een winnaar is: dan hoeft er niets meer opgehaald te worden.
+  // Poll pauzeert bij een verborgen tabblad en stopt zodra er een winnaar is.
+  // Na je stem peilt hij trager door: het scherm belooft dat de uitslag
+  // vanzelf verschijnt, en daarvoor moet hij blijven kijken.
   const winnaarBekend = !!sessie?.winner;
-  usePoll(laad, pollMs, fase !== 'verstuurd' && !winnaarBekend);
+  usePoll(laad, fase === 'verstuurd' ? pollMs * 3 : pollMs, !winnaarBekend);
 
   useEffect(() => { laad(); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps -- alleen opnieuw bij een andere code
 

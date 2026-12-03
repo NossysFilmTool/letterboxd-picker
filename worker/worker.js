@@ -377,6 +377,9 @@ export default {
               runtime: heel(f?.runtime, 1, 999),
               trailer: typeof f?.trailer === 'string' && /^[\w-]{6,20}$/.test(f.trailer) ? f.trailer : null,
               score: f?.score != null && Number.isFinite(+f.score) ? Math.round(+f.score * 10) / 10 : null,
+              // waar het cijfer vandaan komt: alleen TMDB heeft een eigen label,
+              // zonder dit veld noemt de telefoon het de ShutterScore
+              ...(f?.scoreBron === 'TMDB' ? { scoreBron: 'TMDB' } : {}),
             };
             if (f?.aanrader === true) {
               Object.assign(film, {

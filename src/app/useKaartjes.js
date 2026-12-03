@@ -158,7 +158,10 @@ export function useKaartjes({ bieb, naarArchief }) {
     kaartjes, setKaartjes, kaartjesStand, vondsten, setVondsten,
     ontdekt, setOntdekt, afgescheurd, setAfgescheurd, vraag,
     geefKaartje, pasKaartjeAan, vondst, scheurAf, gevondenToevoegen, naarDeDoos, kaartjeDoorgeklikt, beantwoordAvond,
-    pakBiebStart: () => { const s = biebStartRef.current; biebStartRef.current = null; return s; },
+    // Waar het Archief opent: alleen kijken tijdens het tekenen (React mag
+    // dat twee keer doen), wissen pas als het Archief er staat
+    biebStart: () => biebStartRef.current,
+    wisBiebStart: () => { biebStartRef.current = null; },
     wis,
   };
 }

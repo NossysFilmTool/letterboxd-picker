@@ -168,3 +168,12 @@ export function extTeHalen(m) {
 
 // Altijd één decimaal: "8,0" i.p.v. een kaal "8" naast "IMDb 7,9"
 export const fmtScore = (n) => decimaal((Math.round(Number(n) * 10) / 10).toFixed(1));
+
+// Voor jou rekent met het bijgestuurde cijfer (vote); tonen doet de tool wat
+// een bron gaf: het IMDb-cijfer als dat een opgeblazen TMDB-cijfer
+// rechtzette, anders het kale TMDB-cijfer (tmdbVote). Zonder kandidaat-
+// velden (Zoeken, de filmkaart) is vote al het kale TMDB-cijfer.
+export function bronCijfer(r) {
+  if (!r?.vote) return null;
+  return r.opgeblazen ? { label: 'IMDb', waarde: r.vote } : { label: 'TMDB', waarde: r.tmdbVote ?? r.vote };
+}

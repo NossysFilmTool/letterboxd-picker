@@ -63,7 +63,7 @@ describe('het TMDB-cijfer bijgestuurd', () => {
     // krijgt geen voorsprong en staat achter de zekere, met een vraagteken
     const titels = [...document.querySelectorAll('.rec h2')].map((h) => h.textContent);
     expect(titels).toEqual(['Oude Klassieker', 'Degelijk', 'Spaans Drama', 'Opgeblazen Nieuw', 'Concertfilm']);
-    expect(screen.getByText('9?').title).toContain('geen IMDb-cijfer');
+    expect(screen.getByText('9,0?').title).toContain('geen IMDb-cijfer');
     // de redenen rekenen zo ook: een onzeker cijfer heet niet "sterk
     // beoordeeld", en de tekst noemt het getal dat erbij staat (TMDB 8,1)
     const kaart = (titel) => [...document.querySelectorAll('.rec')].find((el) => el.querySelector('h2')?.textContent === titel)?.textContent;

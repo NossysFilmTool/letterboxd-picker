@@ -32,7 +32,9 @@ export default function SamenHost({ app, pool, meta, onKies, pollMs = 8000 }) {
     setBezig(true);
     try {
       const films = kiesKandidaten(pool, meta, 60);
-      const { code } = await createSamen(films, ik);
+      // zonder ingevulde naam geen "Jij" naar de gasten: de server zet dan
+      // 'host' en de gast krijgt neutrale zinnen
+      const { code } = await createSamen(films, naam.trim());
       setAvond({ code, films });
       setGastScores({});
     } catch (e) {
@@ -49,9 +51,11 @@ export default function SamenHost({ app, pool, meta, onKies, pollMs = 8000 }) {
 
   const kies = async (film) => {
     try { await closeSession(avond.code, film.key); } catch { /* de keuze blijft hier geldig */ }
-    const namen = [ik, ...gasten.filter((n) => n !== ik)];
+    // Op het kaartje alleen echte namen (geen "Voor JIJ, NOOR"); wie meedeed
+    // telt wel mee, ook zonder naam
+    const namen = [...(naam.trim() ? [ik] : []), ...gasten.filter((n) => n !== ik)];
     setAvond(null);
-    onKies({ key: film.key, name: film.name, year: film.year }, namen);
+    onKies({ key: film.key, name: film.name, year: film.year }, namen, 1 + gasten.filter((n) => n !== ik).length);
   };
 
   return (

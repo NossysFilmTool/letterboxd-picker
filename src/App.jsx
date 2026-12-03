@@ -183,7 +183,7 @@ export default function App() {
     ownRatings: bieb.ownRatings, setOwnRatings: bieb.setOwnRatings,
     kaartjesStand: kaartjes.kaartjesStand, geefKaartje: kaartjes.geefKaartje, kaartjeDoorgeklikt: kaartjes.kaartjeDoorgeklikt,
     beantwoordAvond: kaartjes.beantwoordAvond, pasKaartjeAan: kaartjes.pasKaartjeAan, scheurAf: kaartjes.scheurAf,
-    vondst: kaartjes.vondst, gevondenToevoegen: kaartjes.gevondenToevoegen, pakBiebStart: kaartjes.pakBiebStart,
+    vondst: kaartjes.vondst, gevondenToevoegen: kaartjes.gevondenToevoegen, biebStart: kaartjes.biebStart, wisBiebStart: kaartjes.wisBiebStart,
     lbLive: lb.lbLive, lbBezig: lb.lbBezig, syncLetterboxd: lb.syncLetterboxd,
     diary: bieb.diary, setDiary: bieb.setDiary, lbLists: bieb.lbLists, setLbLists: bieb.setLbLists,
     lbExport: bieb.lbExport, setLbExport: bieb.setLbExport,

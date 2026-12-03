@@ -393,8 +393,8 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
                 {r.vote ? (
                   <span>
                     TMDB {r.onzeker
-                      ? <span className="verdacht" title={tr('verken.onzekerKort')}>{uiLang === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote)}?</span>
-                      : (uiLang === 'nl' ? String(r.vote).replace('.', ',') : String(r.vote))}
+                      ? <span className="verdacht" title={tr('verken.onzekerKort')}>{fmtScore(r.vote)}?</span>
+                      : fmtScore(r.vote)}
                     {r.votes != null && <span style={{ color: 'var(--fog-dim)' }}> ({r.votes >= 1000 ? `${Math.round(r.votes / 1000)}k` : r.votes})</span>}
                   </span>
                 ) : null}

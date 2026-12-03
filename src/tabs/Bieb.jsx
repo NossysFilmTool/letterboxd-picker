@@ -8,6 +8,7 @@ import Kaartjesdoos, { KaartjeBeheer } from '../components/Kaartjesdoos.jsx';
 import { inDeDoos, buitenDeDoos } from '../lib/kaartjesdoos.js';
 import { recentGelogd } from '../lib/vondsten.js';
 import { useLS } from '../lib/storage.js';
+import { normTitel } from '../lib/gezien.js';
 
 // Het archief (DESIGN.md, "Het programma"): je watchlist, wat je zag en je
 // kaartjes. Geen muur van knopjes: je filtert met een zin waarin je op de
@@ -31,9 +32,15 @@ function Zinwoord({ label, value, onChange, opties, tekst, anker }) {
 
 export default function Bieb({ app }) {
   const { t: tr } = useT();
+  // Een decennium als woord: kort (jaren '90) waar dat eenduidig is, voluit
+  // waar '20 zowel 1920 als 2020 kan zijn
+  const decLabel = (d, zin = false) => (d >= 1930 && d < 2000
+    ? tr(zin ? 'bieb.zJaren' : 'common.decade', { era: String(d).slice(2) })
+    : tr(zin ? 'bieb.zJarenVol' : 'common.decadeVol', { jaar: d }));
   const { watchlist, watchedFilms, ratedFilms, ratings, meta, seenSet, freshenProviders, tmdbKey } = app;
   // watchlist | gezien | kaartjes; "Bekijk de doos" opent meteen op kaartjes
-  const [scope, setScope] = useState(() => app.pakBiebStart?.() || 'watchlist');
+  const [scope, setScope] = useState(() => app.biebStart?.() || 'watchlist');
+  useEffect(() => { app.wisBiebStart?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- één keer, als het Archief er staat
   const [samenNaam] = useLS('samenNaam', '');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('nieuw');
@@ -88,8 +95,12 @@ export default function Bieb({ app }) {
   const films = useMemo(() => {
     let list = base;
     if (scope === 'watchlist' && hideSeen) list = list.filter((f) => !seenSet.has(f.key));
-    const needle = q.trim().toLowerCase();
-    if (needle) list = list.filter((f) => f.name.toLowerCase().includes(needle));
+    // Zoeken zonder op accenten en leestekens te letten: amelie vindt
+    // Amélie, paris texas vindt Paris, Texas. Letterlijk mag ook (een
+    // titel in een ander schrift houdt normTitel niet over).
+    const letterlijk = q.trim().toLowerCase();
+    const needle = normTitel(q);
+    if (letterlijk) list = list.filter((f) => (needle && normTitel(f.name).includes(needle)) || f.name.toLowerCase().includes(letterlijk));
     if (decade !== '') list = list.filter((f) => f.year && Math.floor(f.year / 10) * 10 === decade);
     if (maxDur !== '') list = list.filter((f) => meta[f.key]?.runtime && meta[f.key].runtime <= maxDur);
     if (genre) list = list.filter((f) => meta[f.key]?.genres?.includes(genre));
@@ -254,8 +265,8 @@ export default function Bieb({ app }) {
           opties={[['', tr('bieb.zAlleGenres')], ...genresAvail.map((g) => [g, genreNaam(g)])]} />
         {' '}{tr('bieb.zUit')}{' '}
         <Zinwoord label={tr('bieb.periodLabel')} value={decade} onChange={(v) => setDecade(v === '' ? '' : +v)}
-          tekst={decade === '' ? tr('bieb.zAlleJaren') : tr('bieb.zJaren', { era: String(decade).slice(2) })}
-          opties={[['', tr('common.allYears')], ...decadesAvail.map((d) => [d, tr('common.decade', { era: String(d).slice(2) })])]} />
+          tekst={decade === '' ? tr('bieb.zAlleJaren') : decLabel(decade, true)}
+          opties={[['', tr('common.allYears')], ...decadesAvail.map((d) => [d, decLabel(d)])]} />
         {', '}
         <Zinwoord label={tr('bieb.maxDurationLabel')} value={maxDur} onChange={(v) => setMaxDur(v === '' ? '' : +v)}
           tekst={maxDur === '' ? tr('bieb.zElkeLengte') : tr('bieb.zTot', { min: maxDur })}
@@ -302,7 +313,7 @@ export default function Bieb({ app }) {
         <div className="empty card" style={{ marginTop: 24 }}><p className="big">{tr('bieb.nothingFound')}</p><p>{tr('bieb.noMatch')}</p></div>
       ) : (<>
         {perDecennium ? perDecennium.map((g) => (
-          <section key={g.d ?? 'zonder'} className="decennium" data-uitleg="archief-decennium" aria-label={g.d != null ? tr('common.decade', { era: String(g.d).slice(2) }) : undefined}>
+          <section key={g.d ?? 'zonder'} className="decennium" data-uitleg="archief-decennium" aria-label={g.d != null ? decLabel(g.d) : undefined}>
             <div className="decennium-kop">
               <h2>{g.d ?? '?'}</h2>
               <span className="label-breed">{tr('bieb.filmsIn', { count: aantalIn(g.d) })}</span>

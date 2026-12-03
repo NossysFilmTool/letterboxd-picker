@@ -243,7 +243,7 @@ describe('V2 smoke (2/4)', () => {
     expect(autoNaam({ basis: 'criteria', genres: [53], land: 'KR', jaarVan: 2000, jaarTot: 2009 }, { tr: t, landNaam })).toBe('Thriller uit Zuid-Korea, 2000–2009');
     expect(autoNaam({ basis: 'film', film: { id: 1, title: 'Burning' } }, { tr: t })).toBe('Lijkt op Burning');
     expect(autoNaam({ basis: 'maker', maker: { id: 2, naam: 'Wong Kar-wai' } }, { tr: t })).toBe('Van Wong Kar-wai');
-    expect(autoNaam({ basis: 'criteria', themas: [{ id: 9, name: 'grief' }], kort: true }, { tr: t })).toBe('Films over grief, kort');
+    expect(autoNaam({ basis: 'criteria', themas: [{ id: 9, name: 'grief' }], kort: true }, { tr: t })).toBe('Films over rouw, kort');
     // dezelfde bouwstenen = dezelfde vingerafdruk, ongeacht naam of volgorde van genres
     expect(handtekening({ id: 'a', naam: 'x', genres: [18, 53] })).toBe(handtekening({ id: 'b', naam: 'y', genres: [53, 18] }));
     expect(isBruikbaar({ basis: 'criteria' })).toBe(false);

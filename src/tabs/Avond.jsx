@@ -22,7 +22,7 @@ import HoeWerktDit from '../components/HoeWerktDit.jsx';
 function Tile({ film, meta, onClick, struck, label, index = 0, onInfo }) {
   const { t: tr } = useT();
   return (
-    <button className={`poster-tile ${struck ? 'struck' : ''}`} onClick={onClick} aria-label={label || film.name} style={{ '--i': Math.min(index, 19) }}>
+    <button className={`poster-tile ${struck ? 'struck' : ''}`} onClick={onClick} aria-label={label || film.name} aria-disabled={struck || undefined} style={{ '--i': Math.min(index, 19) }}>
       <div className="poster">
         {meta?.poster ? <img src={IMG(meta.poster, 'w342')} alt="" loading="lazy" /> : <Clapperboard size={20} strokeWidth={1.4} aria-hidden="true" />}
         {struck && <span className="stamp" aria-hidden="true"><span>VETO</span></span>}
@@ -88,11 +88,13 @@ export default function Avond({ app }) {
   // Bij "Voor ons" en de zaalstemming: wie er meededen (namen op het kaartje)
   const [championNamen, setChampionNamen] = useState(null);
   const [championBron, setChampionBron] = useState(null); // 'samen' | 'zaal'
+  // hoeveel mensen er meededen, ook wie geen naam opgaf (Voor ons)
+  const [championPersonen, setChampionPersonen] = useState(null);
   // De winnaar van de avond levert een kaartje op, voor iedereen die meedeed
   useEffect(() => {
     if (champion) {
       app.geefKaartje(champion, championNamen
-        ? { bron: championBron || 'samen', personen: championNamen.length, namen: championNamen }
+        ? { bron: championBron || 'samen', personen: championPersonen || championNamen.length, namen: championNamen }
         : { bron: 'avond', personen: playerCount });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,6 +124,7 @@ export default function Avond({ app }) {
     setZaal(null);
     setChampionBron('zaal');
     setChampionNamen(namen);
+    setChampionPersonen(null);
     setChampion(film);
     app.freshenProviders(film.key);
   };
@@ -181,25 +184,31 @@ export default function Avond({ app }) {
 
 
   const loadFriend = async (files) => {
-    if (!files?.length) return;
+    // Eerst overnemen: het bestandsveld wordt meteen geleegd (zo kun je
+    // hetzelfde bestand nog eens kiezen), en dan is de FileList na de await leeg
+    const lijst = Array.from(files || []);
+    if (!lijst.length) return;
     try {
-      const res = await parseLetterboxdFiles(Array.from(files));
+      const res = await parseLetterboxdFiles(lijst);
       if (!res.watchlist?.length) { meld(tr('avond.noWatchlistInFile'), { soort: 'fout' }); return; }
-      const naam = files[0].name.replace(/\.(zip|csv)$/i, '');
+      // De naam uit de export (letterboxd-naam-datum.zip), anders de bestandsnaam
+      const naam = res.export?.naam || lijst[0].name.replace(/\.(zip|csv)$/i, '');
       setFriends((prev) => [...prev.filter((fr) => fr.name !== naam), { name: naam, keys: new Set(res.watchlist.map((f) => f.key)) }]);
       setUseOverlap(true);
     } catch (e) { meld(tr('avond.ladenMislukt', { msg: e.message }), { soort: 'fout' }); }
   };
 
-  const kiesSamen = (film, namen) => {
+  const kiesSamen = (film, namen, personen = namen.length) => {
     setChampionBron('samen');
     setChampionNamen(namen);
+    setChampionPersonen(personen);
     setChampion(film);
     app.freshenProviders(film.key);
   };
 
   const startVeto = () => {
     setChampionNamen(null);
+    setChampionPersonen(null);
     const n = Math.min(8, basePool.length);
     const films = sample(basePool, n);
     setVetoFilms(films);
@@ -213,6 +222,7 @@ export default function Avond({ app }) {
 
   const startBracket = () => {
     setChampionNamen(null);
+    setChampionPersonen(null);
     const n = basePool.length >= 8 ? 8 : 4;
     setRounds([sample(basePool, n)]);
     setPairIdx(0);
@@ -246,7 +256,7 @@ export default function Avond({ app }) {
     }
   };
 
-  const reset = () => { setMode(null); setChampion(null); setChampionNamen(null); setChampionBron(null); setPitchOpen(false); };
+  const reset = () => { setMode(null); setChampion(null); setChampionNamen(null); setChampionPersonen(null); setChampionBron(null); setPitchOpen(false); };
 
   if (!watchlist.length) {
     return (
@@ -293,7 +303,7 @@ export default function Avond({ app }) {
         <Winner
           film={champion} meta={meta[champion.key]}
           context={championBron === 'zaal' ? tr('zaal.context') : championNamen ? tr('samen.gekozenContext') : mode === 'veto' ? tr('avond.survivedVetoes') : tr('avond.bracketWinner')}
-          kaartje={championNamen?.length || playerCount} namen={championNamen || undefined} onKijken={() => app.kaartjeDoorgeklikt(champion.key)}
+          kaartje={championPersonen || championNamen?.length || playerCount} namen={championNamen || undefined} onKijken={() => app.kaartjeDoorgeklikt(champion.key)}
           seen={seenSet.has(champion.key)} onToggleSeen={() => app.toggleSeen(champion.key)}
           onSimilar={() => app.openSimilar(champion, meta[champion.key])}
         />
@@ -316,7 +326,7 @@ export default function Avond({ app }) {
         </div>
         <div className="poster-grid">
           {vetoFilms.map((f, i) => (
-            <Tile key={f.key} film={f} meta={meta[f.key]} index={i} struck={struckKeys.includes(f.key)} onClick={() => strike(f)} label={tr('avond.streepWeg', { name: f.name })} onInfo={peek} />
+            <Tile key={f.key} film={f} meta={meta[f.key]} index={i} struck={struckKeys.includes(f.key)} onClick={() => strike(f)} label={tr(struckKeys.includes(f.key) ? 'avond.weggestreept' : 'avond.streepWeg', { name: f.name })} onInfo={peek} />
           ))}
         </div>
         <p style={{ color: 'var(--fog-dim)', fontSize: 13, marginTop: 16 }}>{tr('avond.vetoHint')}</p>

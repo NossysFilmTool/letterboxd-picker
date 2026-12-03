@@ -655,8 +655,9 @@ export default function Verken({ app }) {
           </div>
         ) : persoonlijk.length > 0 ? lijstWeergave : vanavond ? null : (
           <div className="empty card">
-            <p className="big">{wachtOpDetails ? tr('verken.detailsLoadingFilter') : tr('verken.filterEmpty')}</p>
-            <button className="btn" style={{ marginTop: 12 }} onClick={wisFilters}>{tr('zoek.clearFilters')}</button>
+            {/* zonder filters ligt het niet aan de filters maar aan een nog lege smaak */}
+            <p className="big">{wachtOpDetails ? tr('verken.detailsLoadingFilter') : filterActief ? tr('verken.filterEmpty') : tr('verken.smaakLeeg')}</p>
+            {filterActief && <button className="btn" style={{ marginTop: 12 }} onClick={wisFilters}>{tr('zoek.clearFilters')}</button>}
           </div>
         )}
       </div>

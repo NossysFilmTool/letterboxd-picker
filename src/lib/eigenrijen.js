@@ -5,6 +5,7 @@
 import { GENRES, genreLabelById } from './tmdb.js';
 import { pastFilter, degelijk } from './foryou.js';
 import { sorteerOpSterkte } from './rows.js';
+import { themaNaam } from './trefwoorden.js';
 
 // Een eigen rij:
 //   { id, naam, basis: 'criteria' | 'film' | 'maker',
@@ -49,7 +50,7 @@ export function autoNaam(r, { tr, landNaam = (c) => c }) {
   if (b.basis === 'maker' && b.maker) return tr('verken.naamMaker', { naam: b.maker.naam });
   const genres = b.genres.map(genreLabelById).filter(Boolean);
   let kop = genres.length ? genres.join(' & ') : tr('verken.naamFilms');
-  if (b.themas.length) kop += ` ${tr('verken.naamThema', { themas: b.themas.map((t) => t.name).join(tr('verken.and')) })}`;
+  if (b.themas.length) kop += ` ${tr('verken.naamThema', { themas: b.themas.map((t) => themaNaam(t.name) || t.name).join(tr('verken.and')) })}`;
   if (b.land) kop += ` ${tr('verken.naamLand', { land: landNaam(b.land) })}`;
   const delen = [kop];
   if (b.jaarVan || b.jaarTot) delen.push(`${b.jaarVan || '…'}–${b.jaarTot || tr('zoek.qNow')}`);
@@ -128,7 +129,8 @@ export function stelRijenVoor({ seeds = [], meta = {}, taste = {}, regisseurs = 
   const topD = Object.entries(taste.decades || {}).sort((a, b) => b[1] - a[1])[0];
   const gid = topG && GENRES.find((g) => g.en === topG[0])?.id;
   if (gid && topD && topG[1] > 0.3 && topD[1] > 0.3) uit.push({ basis: 'criteria', genres: [gid], jaarVan: +topD[0], jaarTot: +topD[0] + 9 });
-  (taste.topThemes || []).filter((t) => (t.films || 0) >= 3).slice(0, 2)
+  // Alleen thema's met een naam in je taal (geen "Films over police")
+  (taste.topThemes || []).filter((t) => (t.films || 0) >= 3 && themaNaam(t.name)).slice(0, 2)
     .forEach((t) => uit.push({ basis: 'criteria', themas: [{ id: t.id, name: t.name }] }));
   const reg = regisseurs.find((r) => r.id);
   if (reg) uit.push({ basis: 'maker', maker: { id: reg.id, naam: reg.naam, rol: 'regie' } });

@@ -541,6 +541,7 @@ a.prov-link:hover { border-color: var(--paper); }
 .rec-tile .tile-sub .verdacht { color: var(--fog-dim); cursor: help; }
 /* Zoeken: een onzeker TMDB-cijfer (lib/opgeblazen.js), net als op de tegels */
 .rec .meta .verdacht { color: var(--fog-dim); cursor: help; }
+.verdacht[title] { cursor: help; }
 /* De korte reden: wat de rij-kop nog niet zegt ("Lijkt op Aftersun") */
 .rec-tile .tile-reden { display: block; margin-top: 2px; font-size: 12px; color: var(--fog); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Waar de film nu te streamen is (tegel en kaart) */

@@ -3,6 +3,7 @@ import { Plus, X, Eye, Clapperboard, Sparkles } from 'lucide-react';
 import { IMG } from '../lib/tmdb.js';
 import { themaNamen } from '../lib/trefwoorden.js';
 import { useT } from '../lib/i18n.js';
+import { fmtScore, bronCijfer } from '../lib/pick.js';
 import { lbLink, jwLink } from '../lib/links.js';
 import { hoofdreden as maakHoofdreden } from '../lib/redenen.js';
 import ImdbA from './ImdbA.jsx';
@@ -11,8 +12,9 @@ import Sterren from './Sterren.jsx';
 // De uitgebreide aanbevelingskaart van "Alles bekijken": waarom de film er
 // staat, de match met het uitklapbare recept, en alle acties.
 export default function RecCard({ r, i = 0, uitleg, sterk, seededOnRatings, detail, tmdbKey, voorkeur = [], receptOpen, onToggleRecept, onOpen, onShortlist, onSkip, onSimilar, onGezien }) {
-  const { t: tr, lang } = useT();
-  const fmt = (v) => (lang === 'nl' ? String(v).replace('.', ',') : String(v));
+  const { t: tr } = useT();
+  // het cijfer van de bron, niet het bijgestuurde waarmee Voor jou rekent
+  const cijfer = bronCijfer(r);
   const [sterrenOpen, setSterrenOpen] = useState(false);
 
   // Hoofdreden: welke route bracht deze film binnen
@@ -36,7 +38,7 @@ export default function RecCard({ r, i = 0, uitleg, sterk, seededOnRatings, deta
         <p className="meta" style={{ color: 'var(--fog)', fontSize: 13.5, marginTop: 4 }}>
           <span>{r.year || tr('match.yearUnknown')}</span>
           {r.runtime ? <span>{r.runtime} min</span> : null}
-          {r.vote ? <span>TMDB {fmt(r.vote)}{r.votes != null ? <span style={{ color: 'var(--fog-dim)' }}> ({tr('match.votesShort', { count: r.votes, n: r.votes >= 1000 ? `${Math.round(r.votes / 1000)}k` : r.votes })})</span> : null}</span> : null}
+          {cijfer ? <span>{cijfer.label} {r.onbetrouwbaar ? <span className="verdacht" title={tr('verken.onzekerKort')}>{fmtScore(cijfer.waarde)}?</span> : fmtScore(cijfer.waarde)}{cijfer.label === 'TMDB' && r.votes != null ? <span style={{ color: 'var(--fog-dim)' }}> ({tr('match.votesShort', { count: r.votes, n: r.votes >= 1000 ? `${Math.round(r.votes / 1000)}k` : r.votes })})</span> : null}</span> : null}
           {sterk && <span className="chip on-b" style={{ padding: '2px 8px', fontSize: 11 }}>{tr('zoek.matchPct', { pct: r.match })}</span>}
         </p>
         {r.flat?.length > 0 && (
