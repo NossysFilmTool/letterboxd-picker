@@ -9,7 +9,6 @@ import { useForYou } from '../lib/useForYou.js';
 import { fetchExtRatings } from '../lib/omdb.js';
 import { shortlistToCsv, downloadText } from '../lib/csv.js';
 import { useT } from '../lib/i18n.js';
-import { themaNamen } from '../lib/trefwoorden.js';
 import { useLS, filmKey } from '../lib/storage.js';
 import { meld, toonTekst } from '../lib/melding.js';
 import Zoekmachine from './Zoekmachine.jsx';
@@ -24,7 +23,7 @@ import { netBinnen, echteDienst } from '../lib/aanbod.js';
 import DienstKiezer from '../components/DienstKiezer.jsx';
 import EigenRijMaker from '../components/EigenRijMaker.jsx';
 import { bouwEigenRijen, stelRijenVoor, normaliseer, autoNaam } from '../lib/eigenrijen.js';
-import { hoofdreden } from '../lib/redenen.js';
+import { hoofdreden, rijTitel as rijTitelVan } from '../lib/redenen.js';
 
 // Sorteeropties in "Alles bekijken"
 const SORTS = [['sterkte', 'verken.strongestRec'], ['match', 'sort.bestMatch'], ['score', 'sort.highestScore'], ['nieuw', 'sort.newest'], ['oud', 'sort.oldest']];
@@ -367,26 +366,8 @@ export default function Verken({ app }) {
     catch { toonTekst(tr('verken.kopieerZelf'), text); }
   };
 
-  const rijTitel = (rij) => {
-    switch (rij.type) {
-      case 'top': return tr('verken.rowTop');
-      case 'seed': return tr('verken.rowSeed', { name: rij.naam });
-      case 'oeuvre': return tr('verken.rowOeuvre', { name: rij.naam });
-      case 'maker': return tr(`verken.rowMaker${rij.rol.charAt(0).toUpperCase()}${rij.rol.slice(1)}`, { name: rij.naam });
-      case 'parels': return tr('verken.rowGems');
-      case 'canon': return tr('verken.rowCanon');
-      case 'lijst': return tr('verken.rowLijst', { lijst: tr(`verken.lijst${rij.lijst.charAt(0).toUpperCase()}${rij.lijst.slice(1)}`) });
-      // "Over politie, detectives en platteland" (een gewone opsomming)
-      case 'thema': { const th = themaNamen(rij.themas, 3); return th.length ? tr('verken.rowTheme', { themes: new Intl.ListFormat(lang, { type: 'conjunction' }).format(th) }) : tr('verken.rowThemePlain'); }
-      case 'bubbel': return tr('verken.rowBubble');
-      case 'dienst': {
-        const d = rij.diensten || [];
-        return tr('verken.rowServices', { services: d.length > 2 ? `${d.slice(0, 2).join(', ')} +${d.length - 2}` : d.join(tr('verken.and')) });
-      }
-      case 'eigen': return rij.naam;
-      default: return tr('verken.rowProfile');
-    }
-  };
+  // De kop van een rij (lib/redenen.js)
+  const rijTitel = (rij) => rijTitelVan(rij, tr, lang);
 
   // Eigen rijen beheren
   const opslaanEigen = (r) => {
@@ -450,7 +431,13 @@ export default function Verken({ app }) {
       onLater={() => { if (kiesDiensten) setKiesDiensten(false); else setKiezerWeg(true); }}
     />
   ) : null;
-  const totaalVan = (rij) => gefilterd.filter((f) => degelijk(f) && rij.past(f)).length;
+  // Hoeveel films elke rij in totaal heeft ("Alles bekijken (897)"): één keer
+  // als de kandidaten of de rijen veranderen, niet bij elke weergave per rij
+  const totalen = useMemo(() => {
+    const degelijke = gefilterd.filter(degelijk);
+    return new Map([...rijen, ...eigen].map((rij) => [rij, degelijke.filter((f) => rij.past(f)).length]));
+  }, [gefilterd, rijen, eigen]);
+  const totaalVan = (rij) => totalen.get(rij) ?? gefilterd.filter((f) => degelijk(f) && rij.past(f)).length;
 
   // De zoekmachine draait op een TMDB-sleutel alleen, zonder verrijkte bieb.
   // Alleen als er écht niets is (geen sleutel én geen data) tonen we de uitleg.

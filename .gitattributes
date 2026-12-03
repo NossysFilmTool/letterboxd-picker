@@ -1,0 +1,5 @@
+# Regeleinden: in de repo en op schijf altijd LF, ook op Windows. Zonder dit
+# zet Git (core.autocrlf) bestanden bij het uitchecken om naar CRLF, terwijl
+# bewerkte bestanden LF houden: een mengsel, met waarschuwingen bij elke
+# commit. Afbeeldingen en andere binaire bestanden herkent Git zelf.
+* text=auto eol=lf

@@ -442,6 +442,12 @@ describe('Voor jou: de top, de rijen bij een favoriet, parels en wat steeds teru
     const rij = rijen.find((r) => r.type === 'seed');
     expect(rij.naam).toBe('Mulholland Drive');
     expect(rij.films.some((f) => f.titel === 'Rising Sun')).toBe(false);
+    // ook een rij over je thema's ("Over politie en detectives") belooft iets
+    const metThema = list.map((f) => ({ ...f, gedeeldeThemas: ['police', 'detective'] }));
+    const themaRij = bouwRecept(metThema, { seedFilms: [], taste: { topThemes: [{ name: 'police' }, { name: 'detective' }] }, dag: 0, kalibratie: false })
+      .find((r) => r.type === 'thema');
+    expect(themaRij).toBeTruthy();
+    expect(themaRij.films.some((f) => f.titel === 'Rising Sun')).toBe(false);
     // Amarcord (1973, ~1.500 stemmen) en Late Spring (1949, ~700) zijn geen parel; een nieuwe film met 900 wel
     expect(isVerborgen(1500, 1973)).toBe(false);
     expect(isVerborgen(700, 1949)).toBe(false);

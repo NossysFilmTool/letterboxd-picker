@@ -41,7 +41,9 @@ export const gedempt = (f) => {
 // opgeblazen.js) moet het met zijn echte cijfer verdienen: 6,5 in plaats van
 // 6.
 export const DEGELIJK = { cijfer: 6, opgeblazen: 6.5 };
-// De rijen bij een favoriet ("Omdat je X hoog waardeerde") vragen meer
+// De rijen bij een favoriet ("Omdat je X hoog waardeerde") en bij je thema's
+// ("Over politie en detectives") vragen meer: die beloven iets, en een 6,2
+// maakt dat niet waar
 export const SEED_MIN = 6.5;
 
 // Wat je vaak voor in een rij zag staan zonder er iets mee te doen, zakt
@@ -284,8 +286,8 @@ export function bouwRecept(list, { seedFilms = [], regisseurs = [], makers = [],
   const nThemas = (taste.topThemes || []).length;
   const themaMin = Math.min(2, nThemas);
   const sterkeThemas = new Set((taste.topThemes || []).filter((t) => (t.films || 0) >= 4).map((t) => t.name));
-  const opThema = (f) => (f.gedeeldeThemas?.length || 0) >= themaMin
-    || !!f.gedeeldeThemas?.some((n) => sterkeThemas.has(n));
+  const opThema = (f) => ((f.gedeeldeThemas?.length || 0) >= themaMin
+    || !!f.gedeeldeThemas?.some((n) => sterkeThemas.has(n))) && gedempt(f) >= SEED_MIN;
   const thema = nThemas ? maak('thema', 'thema', opThema) : null;
   if (thema) {
     const tel = {};

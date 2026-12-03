@@ -5,13 +5,11 @@ import ImdbA from '../components/ImdbA.jsx';
 import { Search, Clapperboard, Plus, X, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { IMG, GENRES, genreLabelById, genreLabel, discover, searchMovies, searchPersons, personFilms, zoekOnderwerpen } from '../lib/tmdb.js';
 import { themaNaam, onderwerpLabel } from '../lib/trefwoorden.js';
-import { matchScore } from '../lib/taste.js';
-import { fmtScore, aantalBronnen } from '../lib/pick.js';
-import { beoordeelCijfer, NEUTRAAL_CIJFER } from '../lib/opgeblazen.js';
+import { fmtScore } from '../lib/pick.js';
 import { fetchExtRatings } from '../lib/omdb.js';
 import { fetchDetailById } from '../lib/tmdb.js';
-import { filmKey } from '../lib/storage.js';
 import { meld } from '../lib/melding.js';
+import { OP_SCORE, OP_MATCH, maakBeoordelaar, heeftCriteria, zeef, sorteer, vulAan } from '../lib/zoekzeef.js';
 
 // Snelknoppen voor de periode; vullen de vrije van/tot-velden
 const DECADE_PRESETS = [[2020, 2029, "'20"], [2010, 2019, "'10"], [2000, 2009, "'00"], [1990, 1999, "'90"], [1980, 1989, "'80"], [1970, 1979, "'70"], [1960, 1969, "'60"], ['', 1959, '<1960']];
@@ -21,31 +19,15 @@ const DECADE_PRESETS = [[2020, 2029, "'20"], [2010, 2019, "'10"], [2000, 2009, "
 const LANG_CODES = ['en', 'nl', 'ar', 'bn', 'bs', 'bg', 'ca', 'zh', 'cn', 'da', 'de', 'et', 'fi', 'fr', 'ka', 'el', 'he', 'hi', 'hu', 'ga', 'is', 'id', 'it', 'ja', 'ko', 'hr', 'lv', 'lt', 'ml', 'no', 'fa', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl', 'es', 'ta', 'te', 'th', 'cs', 'tr', 'uk', 'vi', 'sv'];
 
 const SORTS = [['vote_average.desc', 'bestScore'], ['popularity.desc', 'popular'], ['primary_release_date.desc', 'newest'], ['primary_release_date.asc', 'oldest']];
-// Beste match: TMDB levert de sterke films (zoals bij Beste score), de tool
-// zet ze op jouw matchpercentage
-const OP_MATCH = 'match';
-// Beste score: niet het kale TMDB-gemiddelde (daar staan films met een
-// handvol stemmen en opgeblazen cijfers bovenaan), maar de ShutterScore met
-// TMDB bijgestuurd (lib/bijsturen.js). TMDB levert de kandidaten op zijn
-// eigen volgorde, met een ondergrens aan stemmen; de tool haalt er drie
+// Beste score en beste match (lib/zoekzeef.js): TMDB levert de kandidaten op
+// zijn eigen volgorde, met een ondergrens aan stemmen; de tool haalt er drie
 // pagina's tegelijk van en zet ze op volgorde.
-const OP_SCORE = 'vote_average.desc';
 const ZOEK_SCORE = { minStemmen: 100, paginas: 3, ruimte: 0.5 };
-// Wat de tool zelf na het ophalen zeeft (minimumscore, al gezien, je lijsten)
-// kan een TMDB-pagina van twintig tot één film terugbrengen. Dan haalt hij
-// meteen verder tot er een volle lijst te zien is, in plaats van je door
-// pagina's met één film (of geen) te laten bladeren: tot `doel` nieuwe films
-// (bij een milde zeef, die minder dan de helft weghaalt, al bij `min`), per
-// keer hooguit `maxPaginas` pagina's, `tegelijk` tegelijk, zoveel als bij hoe
-// streng de zeef tot nu toe was.
-const AANVUL = { min: 10, doel: 20, maxPaginas: 10, tegelijk: 5, perPagina: 20 };
 // Speelduur: een minimum (60+) of een maximum ('max105' is kort, zoals in Voor jou)
 const RUNTIMES = [['', 'anyDuration'], ['max90', 'runtimeMax90'], ['max105', 'runtimeKort'], ['max120', 'runtimeMax120'], [60, 'runtime60'], [90, 'runtime90'], [120, 'runtime120']];
 const maxDuur = (r) => (typeof r === 'string' && r.startsWith('max') ? +r.slice(3) : null);
 // Zonder hoofdletters, accenten en leestekens: "wong kar wai" is Wong Kar-wai
 const plat = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-// In een filmografie: kortfilms, making-ofs en wat bijna niemand zag, ingeklapt
-const isKlein = (f) => !!f.zelf || (f.votes ?? 0) < 25;
 // Snelkoppelingen voor de stemmen-band; vullen simpelweg de twee invulvelden
 // Geijkt op TMDB, waar veel minder gestemd wordt dan op IMDb: Inception ~40k
 // is zowat het plafond, Shawshank 31k, Blade Runner 15k, Nomadland/Eraserhead
@@ -129,6 +111,8 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
   const mijnIds = providerIdsVoor('~mijn');
   const losseDiensten = mijnDiensten.filter((n) => providerIdsVoor(n).length);
   const opScore = sortBy === OP_SCORE || sortBy === OP_MATCH;
+  // De criteria die bij een titelzoektocht als zeef dienen (lib/zoekzeef.js)
+  const criteriaZeef = { genres, excl, jaarVan, jaarTot, lang, minVotes, maxVotes };
   const criteria = () => {
     const max = maxDuur(runtime);
     return {
@@ -183,9 +167,8 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
       if (q) {
         // TMDB kan tekst + filters niet combineren: tekst → search, criteria
         // als zeef. Met filters zeeft de tool uit honderd titels, niet twaalf.
-        const zeef = genres.length || excl.length || jaarVan !== '' || jaarTot !== '' || lang !== 'alle' || minVotes !== '' || maxVotes !== '';
         const [films, ppl] = await Promise.all([
-          searchMovies(tmdbKey, q, { paginas: zeef ? 5 : 1 }),
+          searchMovies(tmdbKey, q, { paginas: heeftCriteria(criteriaZeef) ? 5 : 1 }),
           searchPersons(tmdbKey, q),
         ]);
         setRes({ films, totalResults: films.length, totalPages: 1, tekstZoek: true, term: q });
@@ -202,40 +185,16 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
     setLoading(false);
   };
 
-  // TMDB-pagina's ophalen vanaf `vanaf`, achter de films die er al staan.
-  // Op score of match eerst een paar tegelijk, zodat het bijsturen en de
-  // match iets te ordenen hebben; zeven de eigen filters veel weg, dan meteen
-  // verder (AANVUL)
-  const haalAan = async (vanaf, al, over = {}) => {
+  // TMDB-pagina's ophalen vanaf `vanaf`, achter de films die er al staan; zeeft
+  // de tool er veel van weg, dan meteen verder (vulAan in lib/zoekzeef.js)
+  const haalAan = (vanaf, al, over = {}) => {
     const crit = { ...criteria(), ...over };
-    const zichtbaar = (films) => verwerk(films, { tekstZoek: false, filmografie: false }).lijst.length;
-    const ids = new Set(al.map((f) => f.id));
-    const start = zichtbaar(al);
-    let films = al;
-    let p = vanaf - 1;
-    let info = null;
-    for (;;) {
-      const nieuw = films.length - al.length;
-      const erbij = zichtbaar(films) - start;
-      let n;
-      if (!info) n = opScore ? ZOEK_SCORE.paginas : 1;
-      else {
-        // alleen verder als de eigen filters iets wegzeefden, en dan zoveel
-        // pagina's als bij deze strengheid nodig lijkt
-        if (erbij >= AANVUL.doel || erbij === nieuw || (erbij >= AANVUL.min && erbij * 2 >= nieuw)) break;
-        const per = (erbij / Math.max(1, nieuw)) * AANVUL.perPagina;
-        n = Math.min(AANVUL.tegelijk, Math.max(1, Math.ceil((AANVUL.doel - erbij) / Math.max(per, 1))));
-      }
-      n = Math.min(n, (info?.totalPages ?? Infinity) - p, AANVUL.maxPaginas - (p - vanaf + 1));
-      if (n <= 0) break;
-      const eerste = !info;
-      const delen = await Promise.all(Array.from({ length: n }, (_, i) => discover(tmdbKey, { ...crit, page: p + 1 + i })
-        .catch((e) => (eerste && i === 0 ? Promise.reject(e) : null))));
-      info = info || delen[0];
-      p += n;
-      films = [...films, ...delen.flatMap((d) => d?.results || []).filter((r) => !ids.has(r.id) && ids.add(r.id))];
-    }
-    return { films, geladen: Math.min(p, info.totalPages), totalResults: info.totalResults, totalPages: info.totalPages };
+    const zeefNu = { ...zeefFilters, tekstZoek: false, filmografie: false };
+    return vulAan({
+      haalPagina: (page) => discover(tmdbKey, { ...crit, page }),
+      zichtbaar: (films) => zeef(films.map(beoordeel), zeefNu).lijst.length,
+      vanaf, al, eerstePaginas: opScore ? ZOEK_SCORE.paginas : 1,
+    });
   };
 
   // Meer laden: de volgende TMDB-pagina's onder wat er al staat
@@ -292,87 +251,34 @@ export default function Zoekmachine({ app, taste, openDetail, bekendeScores, add
 
   const toggle = (setter, max) => (id) => setter((a) => (a.includes(id) ? a.filter((x) => x !== id) : (max ? [...a, id].slice(-max) : [...a, id])));
 
-  // Client-side: bij tekstzoek de criteria als zeef; overal match-score + bekend/verberg.
-  // Geeft ook hoeveel "Verberg al gezien" en de minimumscore weglieten.
-  const verwerk = (films, { tekstZoek = !!res?.tekstZoek, filmografie = !!maker } = {}) => {
-    let verborgenGezien = 0;
-    let onderScore = 0;
-    let list = films.map((r) => {
-      // de scores die hier geladen zijn, of die de tool al kent (een geopende
-      // filmpagina, Voor jou, je bibliotheek)
-      const ext = scores[r.id] || bekendeScores?.(r.id) || (app.meta && Object.values(app.meta).find((m) => m && m.id === r.id)?.ext);
-      const withExt = ext ? { ...r, ext } : r;
-      // De ShutterScore met TMDB bijgestuurd (lib/opgeblazen.js); onzeker:
-      // een cijfer dat zonder IMDb nog niet te vertrouwen is
-      const oordeel = beoordeelCijfer(withExt);
-      const ns = oordeel.cijfer;
-      const key = filmKey(r.title, r.year);
-      const gezien = app.seenSet.has(key) || seenIds.has(r.id) || !!isGezien?.(r);
-      const bekend = gezien || ownIdsAll.has(r.id) || ownKeysAll.has(key) || !!isBekend?.(r);
-      // de match rekent zoals Voor jou: bijgestuurd, een onzeker cijfer neutraal
-      const match = matchScore({ ...r, vote: oordeel.ongetoetst ? NEUTRAAL_CIJFER : (ns ?? r.vote), tmdbVote: r.vote, opgeblazen: oordeel.opgeblazen }, taste);
-      return { ...withExt, ...match, appScore: ns, onzeker: oordeel.ongetoetst, bronnen: aantalBronnen(withExt), bekend, gezien, jouwScore: gezien ? app.ratings[key] : null };
-    });
-    if (verbergGezien) {
-      const voor = list.length;
-      list = list.filter((r) => !r.gezien);
-      verborgenGezien = voor - list.length;
-    }
-    if (tekstZoek) {
-      list = list.filter((r) => {
-        if (genres.length && !genres.some((g) => (r.genre_ids || []).includes(g))) return false;
-        if (excl.length && excl.some((g) => (r.genre_ids || []).includes(g))) return false;
-        if (jaarVan !== '' && (!r.year || r.year < +jaarVan)) return false;
-        if (jaarTot !== '' && (!r.year || r.year > +jaarTot)) return false;
-        if (lang === 'niet-en' && r.lang === 'en') return false;
-        if (lang !== 'alle' && lang !== 'niet-en' && r.lang !== lang) return false;
-        if (minVotes !== '' && (r.votes == null || r.votes < +minVotes)) return false;
-        if (maxVotes !== '' && (r.votes == null || r.votes > +maxVotes)) return false;
-        return true;
-      });
-    }
-    // Een minimumscore geldt voor de ShutterScore (TMDB bijgestuurd), niet
-    // voor het kale TMDB-cijfer
-    if (minScore && !filmografie) {
-      const voor = list.length;
-      list = list.filter((r) => (r.appScore ?? 0) >= minScore);
-      onderScore = voor - list.length;
-    }
-    // je lijsten (watchlist, collectie); wat je al zag regelt "Verberg al gezien"
-    if (hideKnown) list = list.filter((r) => !r.bekend || r.gezien);
-    return { lijst: list, verborgenGezien, onderScore };
-  };
-
-  const verwerkt = maker ? verwerk(maker.films) : res ? verwerk(res.films) : { lijst: [], verborgenGezien: 0, onderScore: 0 };
-  let { lijst } = verwerkt;
-  const { verborgenGezien, onderScore } = verwerkt;
-  let kleinAantal = 0;
-  if (maker) {
-    // Een filmografie: standaard de bekendste eerst; kortfilms, making-ofs en
-    // wat bijna niemand zag ingeklapt (tenzij er niets anders is)
-    const volgorde = {
-      bekend: (a, b) => (b.votes || 0) - (a.votes || 0),
-      nieuw: (a, b) => (b.year || 0) - (a.year || 0),
-      oud: (a, b) => (a.year || 9999) - (b.year || 9999),
-      match: (a, b) => (b.score || 0) - (a.score || 0),
-    }[makerSort];
-    lijst = [...lijst].sort(volgorde);
-    kleinAantal = lijst.filter(isKlein).length;
-    if (!toonKlein && kleinAantal < lijst.length) lijst = lijst.filter((f) => !isKlein(f));
-    else if (kleinAantal >= lijst.length) kleinAantal = 0;
-  } else if (sortBy === OP_SCORE) {
-    // Op score: een onzeker cijfer zonder IMDb krijgt geen voorsprong (zoals
-    // in Voor jou), dus achter de zekere; laad je de scores, dan schuift hij op
-    const sleutel = (r) => (r.appScore == null ? -1 : r.onzeker ? NEUTRAAL_CIJFER : r.appScore);
-    lijst = [...lijst].sort((a, b) => sleutel(b) - sleutel(a));
-  } else if (sortBy === OP_MATCH && !res?.tekstZoek) {
-    lijst = [...lijst].sort((a, b) => (b.score || 0) - (a.score || 0));
-  }
+  // Elke film één keer beoordelen (cijfers, match, gezien of op een lijst), niet
+  // bij elke toetsaanslag opnieuw: pas als de films, je smaak of de bekende
+  // scores veranderen. De IMDb- en Metacritic-cijfers uit je filmdata op
+  // TMDB-id, in één keer opgezocht.
+  const metaExt = useMemo(() => {
+    const m = new Map();
+    Object.values(app.meta || {}).forEach((x) => { if (x?.id != null && !m.has(x.id)) m.set(x.id, x.ext); });
+    return m;
+  }, [app.meta]);
+  const beoordeel = useMemo(() => maakBeoordelaar({
+    taste,
+    // de scores die hier geladen zijn, of die de tool al kent (een geopende
+    // filmpagina, Voor jou, je bibliotheek)
+    extVan: (id) => scores[id] || bekendeScores?.(id) || metaExt.get(id) || null,
+    isGezien: (r, key) => app.seenSet.has(key) || seenIds.has(r.id) || !!isGezien?.(r),
+    isBekend: (r, key) => ownIdsAll.has(r.id) || ownKeysAll.has(key) || !!isBekend?.(r),
+    ratings: app.ratings || {},
+  }), [taste, scores, bekendeScores, metaExt, app.seenSet, seenIds, isGezien, ownIdsAll, ownKeysAll, isBekend, app.ratings]);
+  const bron = maker ? maker.films : res ? res.films : null;
+  const beoordeeld = useMemo(() => (bron ? bron.map(beoordeel) : []), [bron, beoordeel]);
+  const zeefFilters = { verbergGezien, tekstZoek: !!res?.tekstZoek, filmografie: !!maker, minScore, hideKnown, ...criteriaZeef };
+  const { lijst: gezeefd, verborgenGezien, onderScore } = zeef(beoordeeld, zeefFilters);
+  const { lijst, kleinAantal } = sorteer(gezeefd, { filmografie: !!maker, makerSort, toonKlein, sortBy, tekstZoek: !!res?.tekstZoek });
   // Wat er van de opgehaalde films overbleef na de filters van de tool zelf
   // (minimumscore, verberg bekende); "al gezien" telt apart
   const opgehaald = maker ? 0 : res ? res.films.length : 0;
   const naEigenFilters = !maker && res && !res.tekstZoek && opgehaald - lijst.length > verborgenGezien;
-  const zeefTekst = res?.tekstZoek && (genres.length || excl.length || jaarVan !== '' || jaarTot !== '' || lang !== 'alle' || minVotes !== '' || maxVotes !== '');
+  const zeefTekst = res?.tekstZoek && heeftCriteria(criteriaZeef);
   const nietBijTitel = res?.tekstZoek && !maker && (runtime || stream || themas.length);
   const chip = (on) => `chip ${on ? 'on' : ''}`;
 
