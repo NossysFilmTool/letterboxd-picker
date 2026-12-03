@@ -478,6 +478,19 @@ export async function personFilms(key, personId) {
 
 // Pareljacht: TMDB Discover — goed beoordeelde films met wéinig stemmen.
 // De vote_count-band bepaalt hoe diep ondergronds je zoekt.
+// TMDB wijkt hier af van ISO 639: Kantonees heet daar 'cn', niet 'yue'
+export const tmdbTaal = (code) => (code === 'yue' ? 'cn' : code);
+// Alle talen behalve Engels (met 'xx', geen taal, voor stille films). Bij
+// "Niet-Engelstalig" filtert TMDB zo zelf (| is "een van deze"), en blijft een
+// pagina vol in plaats van dat er na het wegzeven van het Engels twee over zijn.
+export const NIET_ENGELS = ['af', 'am', 'ar', 'as', 'az', 'be', 'bg', 'bn', 'bo', 'bs', 'ca', 'cn', 'cs', 'cy', 'da', 'de',
+  'dz', 'el', 'eo', 'es', 'et', 'eu', 'fa', 'fi', 'fo', 'fr', 'fy', 'ga', 'gd', 'gl', 'gu', 'ha', 'he', 'hi', 'hr', 'ht',
+  'hu', 'hy', 'id', 'ig', 'is', 'it', 'iu', 'ja', 'jv', 'ka', 'kk', 'km', 'kn', 'ko', 'ku', 'ky', 'la', 'lb', 'ln', 'lo',
+  'lt', 'lv', 'mg', 'mi', 'mk', 'ml', 'mn', 'mr', 'ms', 'mt', 'my', 'nb', 'ne', 'nl', 'nn', 'no', 'oc', 'or', 'pa', 'pl',
+  'ps', 'pt', 'qu', 'rm', 'ro', 'ru', 'rw', 'sa', 'sd', 'se', 'si', 'sk', 'sl', 'sm', 'sn', 'so', 'sq', 'sr', 'st', 'su',
+  'sv', 'sw', 'ta', 'te', 'tg', 'th', 'ti', 'tk', 'tl', 'tn', 'tr', 'tt', 'ug', 'uk', 'ur', 'uz', 'vi', 'wo', 'xh', 'xx',
+  'yi', 'yo', 'za', 'zh', 'zu'];
+
 // De Discover-motor: élk criterium wordt een server-side queryparameter, zodat
 // TMDB de hele catalogus doorzoekt i.p.v. dat wij een lokale emmer zeven.
 export async function discover(key, { minScore, minVotes, maxVotes, genreIds, excludeGenreIds, keywordIds, originCountry, yearFrom, yearTo, lang, minRuntime, maxRuntime, providerIds, sortBy = 'vote_average.desc', page = 1 }) {
@@ -503,9 +516,11 @@ export async function discover(key, { minScore, minVotes, maxVotes, genreIds, ex
   if (maxRuntime) params['with_runtime.lte'] = maxRuntime;
   if (yearFrom) params['primary_release_date.gte'] = `${yearFrom}-01-01`;
   if (yearTo) params['primary_release_date.lte'] = `${yearTo}-12-31`;
-  if (lang && lang !== 'alle' && lang !== 'niet-en') params.with_original_language = lang;
+  if (lang === 'niet-en') params.with_original_language = NIET_ENGELS.join('|');
+  else if (lang && lang !== 'alle') params.with_original_language = tmdbTaal(lang);
   const d = await get('/discover/movie', key, params);
   let results = (d.results || []).map(lightMovie);
+  // voor de zekerheid: wat TMDB toch als Engels teruggeeft, valt af
   if (lang === 'niet-en') results = results.filter((r) => r.lang !== 'en');
   return {
     results,

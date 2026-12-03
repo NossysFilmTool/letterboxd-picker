@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor } from '@testing-library/react';
 import App from '../src/App.jsx';
-import { seed } from './helpers.jsx';
+import { seed, startOpZoeken, naarZoeken } from './helpers.jsx';
 import { setLang } from '../src/lib/i18n.js';
 
 const json = (d) => ({ ok: true, status: 200, json: async () => d });
@@ -261,5 +261,47 @@ describe('rondgang: in het Engels', () => {
     expect(t('inzicht.leerDeel.fav', { count: 3, n: 3 })).toBe('3 favourites');
     setLang('nl');
     expect(t('inzicht.leerDeel.laag', { count: 1, n: 1 })).toBe('1 lage beoordeling');
+  });
+});
+
+describe('rondgang Programma: talen in Zoeken', () => {
+  beforeEach(() => { cleanup(); seed(); setLang('nl'); });
+  afterEach(() => { delete global.fetch; });
+
+  it('Kantonees zoekt op TMDB-code cn en heet ook zo, in plaats van een kaal "cn"', async () => {
+    const urls = [];
+    global.fetch = async (url) => {
+      const u = String(url);
+      urls.push(u);
+      if (u.includes('/discover/movie')) {
+        return json({ total_pages: 1, total_results: 1, results: [{ id: 843, title: 'In the Mood for Love', release_date: '2000-09-29', poster_path: null, vote_average: 8.1, vote_count: 4000, original_language: 'cn', overview: '', genre_ids: [18, 10749] }] });
+      }
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken({ filters: true });
+    const taal = screen.getByLabelText('Taal');
+    const kantonees = [...taal.options].find((o) => o.textContent === 'Kantonees');
+    expect(kantonees.value).toBe('cn');
+    fireEvent.change(taal, { target: { value: 'cn' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    expect(await screen.findByText('In the Mood for Love')).toBeTruthy();
+    expect(new URL(urls.find((u) => u.includes('/discover/movie'))).searchParams.get('with_original_language')).toBe('cn');
+    const meta = document.querySelector('.rec .meta').textContent;
+    expect(meta).toContain('Kantonees');
+    expect(meta).not.toMatch(/\bcn\b/);
+  });
+
+  it('een bewaarde rij met de oude code yue vindt Kantonese films nog', async () => {
+    const { discover } = await import('../src/lib/tmdb.js');
+    const { pastEigen } = await import('../src/lib/eigenrijen.js');
+    const urls = [];
+    global.fetch = async (url) => { urls.push(String(url)); return json({ results: [] }); };
+    await discover('x', { lang: 'yue' });
+    expect(new URL(urls[0]).searchParams.get('with_original_language')).toBe('cn');
+    const rij = { id: 'r1', basis: 'film', film: { id: 1, title: 'X' }, taal: 'yue' };
+    expect(pastEigen({ bronnen: ['eigen:r1'], lang: 'cn', genre_ids: [18] }, rij)).toBe(true);
+    expect(pastEigen({ bronnen: ['eigen:r1'], lang: 'zh', genre_ids: [18] }, rij)).toBe(false);
   });
 });

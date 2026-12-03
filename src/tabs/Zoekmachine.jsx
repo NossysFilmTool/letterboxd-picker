@@ -17,7 +17,7 @@ const DECADE_PRESETS = [[2020, 2029, "'20"], [2010, 2019, "'10"], [2000, 2009, "
 // Ruime talenlijst (ISO 639-1). Bovenaan de snelfilters, daaronder alfabetisch
 // op Nederlandse naam — zodat je ook Noors, Tsjechisch, Thai enz. kunt kiezen.
 // Taalcodes (ISO 639-1); namen komen runtime uit Intl.DisplayNames in de UI-taal.
-const LANG_CODES = ['en', 'nl', 'ar', 'bn', 'bs', 'bg', 'ca', 'zh', 'yue', 'da', 'de', 'et', 'fi', 'fr', 'ka', 'el', 'he', 'hi', 'hu', 'ga', 'is', 'id', 'it', 'ja', 'ko', 'hr', 'lv', 'lt', 'ml', 'no', 'fa', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl', 'es', 'ta', 'te', 'th', 'cs', 'tr', 'uk', 'vi', 'sv'];
+const LANG_CODES = ['en', 'nl', 'ar', 'bn', 'bs', 'bg', 'ca', 'zh', 'cn', 'da', 'de', 'et', 'fi', 'fr', 'ka', 'el', 'he', 'hi', 'hu', 'ga', 'is', 'id', 'it', 'ja', 'ko', 'hr', 'lv', 'lt', 'ml', 'no', 'fa', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl', 'es', 'ta', 'te', 'th', 'cs', 'tr', 'uk', 'vi', 'sv'];
 
 const SORTS = [['vote_average.desc', 'bestScore'], ['popularity.desc', 'popular'], ['primary_release_date.desc', 'newest'], ['primary_release_date.asc', 'oldest']];
 // Beste score: niet het kale TMDB-gemiddelde (daar staan films met een
@@ -42,9 +42,14 @@ const FAME_PRESETS = [
 export default function Zoekmachine({ app, taste, openDetail, bekendeScores, addToShortlist, shortIds, ownIdsAll, ownKeysAll, seenIds, isGezien, isBekend, verbergGezien = false, onBewaarRij }) {
   const { t: tr, lang: uiLang } = useT();
   // Taalnamen in de UI-taal via de browser (Intl); geen woordenboek nodig.
+  // TMDB's eigen 'cn' (Kantonees) kent Intl als 'yue'; een code die Intl niet
+  // kent, komt terug zoals hij erin ging en wordt dan hoofdletters
   const langName = useMemo(() => {
     let dn; try { dn = new Intl.DisplayNames([uiLang], { type: 'language' }); } catch { dn = null; }
-    return (code) => { try { return (dn && dn.of(code)) || code.toUpperCase(); } catch { return code.toUpperCase(); } };
+    return (code) => {
+      const iso = code === 'cn' ? 'yue' : code;
+      try { const naam = dn && dn.of(iso); return naam && naam !== iso ? naam : code.toUpperCase(); } catch { return code.toUpperCase(); }
+    };
   }, [uiLang]);
   const langOptions = useMemo(() => ([
     ['alle', tr('zoek.allLangs')],

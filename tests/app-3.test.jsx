@@ -216,8 +216,12 @@ describe('V2 smoke (3/4)', () => {
     const disc = calls.find((u) => u.includes('/discover/movie'));
     expect(disc).toBeTruthy();
     expect(disc).toContain('with_genres=18'); // genre server-side
-    // 'niet-Engels' kent TMDB niet als parameter → bewust client-side; met een echte
-    // taalcode (fr/ja/…) zou with_original_language wél in de URL staan
+    // niet-Engels: TMDB krijgt alle andere talen ("een van deze"), zodat een
+    // pagina vol blijft in plaats van na het wegzeven van het Engels bijna leeg
+    const talen = new URL(disc).searchParams.get('with_original_language').split('|');
+    expect(talen).toContain('fr');
+    expect(talen).toContain('cn'); // Kantonees, zoals TMDB het noemt
+    expect(talen).not.toContain('en');
     expect(document.body.textContent).toContain('156 resultaten');
     expect(document.body.textContent).toContain('pagina 1 van 8');
     delete global.fetch;

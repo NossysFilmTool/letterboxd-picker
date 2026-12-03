@@ -2,7 +2,7 @@
 // thrillers uit de jaren 2000", "Lijkt op Burning", "Van Wong Kar-wai").
 // Puur en testbaar: wat een rij is, hoe hij heet, welke TMDB-zoekvraag erbij
 // hoort en welke films erin passen.
-import { GENRES, genreLabelById } from './tmdb.js';
+import { GENRES, genreLabelById, tmdbTaal } from './tmdb.js';
 import { pastFilter, degelijk } from './foryou.js';
 import { sorteerOpSterkte } from './rows.js';
 import { themaNaam } from './trefwoorden.js';
@@ -101,7 +101,8 @@ export function pastEigen(f, r, mijnDiensten = []) {
   if (b.jaarVan && (!f.year || f.year < +b.jaarVan)) return false;
   if (b.jaarTot && (!f.year || f.year > +b.jaarTot)) return false;
   if (b.taal === 'niet-en' && f.lang === 'en') return false;
-  if (b.taal && b.taal !== 'niet-en' && f.lang && f.lang !== b.taal) return false;
+  // een oudere rij kan Kantonees nog als 'yue' bewaard hebben; TMDB zegt 'cn'
+  if (b.taal && b.taal !== 'niet-en' && f.lang && tmdbTaal(f.lang) !== tmdbTaal(b.taal)) return false;
   return pastFilter(f, { kort: b.kort, dienst: b.dienst, mijnDiensten });
 }
 
