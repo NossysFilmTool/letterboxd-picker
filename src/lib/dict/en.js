@@ -615,7 +615,7 @@ export default {
     redenMainstreamOk: 'Noted. Big crowd-pleasers drop in your recommendations.',
     redenRegisseurOk: 'Noted. Films by {name} move to the back.',
     redenMainstreamUitleg: 'better known than what you found too mainstream', sluiten: 'Close',
-    onzekerUitleg: 'TMDB score still uncertain, counts only with IMDb', onzekerKort: 'Scores like this are often too high on TMDB, and there is no IMDb score to compare it with. It does not count yet.',
+    onzekerUitleg: 'TMDB score still uncertain, counts only with IMDb', onzekerKort: 'Scores like this are often too high on TMDB, and there is no IMDb score yet to compare it with. It does not count yet.',
     opgeblazenImdb: 'TMDB score far above IMDb, counted as {cijfer}',
     opgeblazenImdbKort: 'With IMDb: the TMDB score ({tmdb}) looks inflated by fans or bots',
     reeksWeg: 'The other parts of this series go too.',

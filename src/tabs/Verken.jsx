@@ -250,6 +250,11 @@ export default function Verken({ app }) {
     } catch { /* kaart blijft op lichte data */ }
   };
 
+  // De scores (IMDb, Metacritic) die de tool van een film al kent: van een
+  // filmpagina die je opende, of uit Voor jou. Zoeken rekent er ook mee, zodat
+  // een film niet onzeker heet terwijl zijn kaart het IMDb-cijfer laat zien.
+  const bekendeScores = (id) => detailCache.current.get(id)?.ext || bewaardeScores(id);
+
   // De vanavond-film krijgt zijn volledige details (backdrop, plot, regisseur)
   useEffect(() => {
     if (vanavondId == null) return undefined;
@@ -719,7 +724,7 @@ export default function Verken({ app }) {
 
         {mode === 'zoeken' && (
           <Zoekmachine
-            app={app} taste={taste} openDetail={openDetail}
+            app={app} taste={taste} openDetail={openDetail} bekendeScores={bekendeScores}
             addToShortlist={addToShortlist} shortIds={shortIds}
             ownIdsAll={ownIdsAll} ownKeysAll={ownKeysAll} seenIds={seenIds}
             isGezien={isGezien} isBekend={isBekend} verbergGezien={verbergGezien}

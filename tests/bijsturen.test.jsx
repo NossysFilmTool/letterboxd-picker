@@ -3,7 +3,7 @@
 // TMDB-gemiddelde, en wat de tool toont heet alleen ShutterScore als er
 // minstens twee bronnen zijn.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, screen, cleanup } from '@testing-library/react';
+import { render, fireEvent, screen, cleanup, waitFor } from '@testing-library/react';
 import App from '../src/App.jsx';
 import { seed, startOpZoeken, naarZoeken } from './helpers.jsx';
 
@@ -103,5 +103,43 @@ describe('het TMDB-cijfer bijgestuurd', () => {
     expect(screen.queryByText('Opgeblazen Nieuw')).toBeNull();
     const p = new URL(urls.find((x) => x.includes('/discover/movie'))).searchParams;
     expect(p.get('vote_average.gte')).toBe('7');
+  });
+  it('Zoeken kent het IMDb-cijfer dat de filmpagina ophaalde: dan geen vraagteken meer', async () => {
+    const jaar = new Date().getFullYear();
+    const st = JSON.parse(localStorage.getItem('picker.settings'));
+    localStorage.setItem('picker.settings', JSON.stringify({ ...st, omdbKeys: ['k1'] }));
+    let omdb = 0;
+    global.fetch = async (url) => {
+      const u = String(url);
+      const json = (obj) => ({ ok: true, status: 200, json: async () => obj });
+      if (u.includes('omdbapi')) {
+        if (new URL(u).searchParams.get('i') === 'tt5151') omdb += 1;
+        return json({ Response: 'True', imdbRating: '6.0', imdbVotes: '9,000', Ratings: [{ Source: 'Metacritic', Value: '47/100' }] });
+      }
+      if (u.includes('/search/movie')) return json({ results: [{ id: 5151, title: 'Nieuwe Horror', release_date: `${jaar}-05-01`, poster_path: null, vote_average: 7.6, vote_count: 1100, original_language: 'en', overview: 'x', genre_ids: [27, 53] }] });
+      if (u.includes('/movie/5151')) {
+        return json({ id: 5151, title: 'Nieuwe Horror', release_date: `${jaar}-05-01`, runtime: 100, genres: [{ name: 'Horror' }, { name: 'Thriller' }], vote_average: 7.6, vote_count: 1100, original_language: 'en', poster_path: null, backdrop_path: null, overview: 'x', imdb_id: 'tt5151', production_countries: [], credits: { crew: [] }, videos: { results: [] }, recommendations: { results: [] }, 'watch/providers': { results: {} } });
+      }
+      return json({ results: [] });
+    };
+    startOpZoeken();
+    render(<App />);
+    naarZoeken();
+    fireEvent.change(screen.getByLabelText('Zoek op titel of maker'), { target: { value: 'horror' } });
+    fireEvent.click(screen.getByText('Zoek'));
+    await screen.findByText('Nieuwe Horror');
+    const rij = () => [...document.querySelectorAll('.rec')].find((el) => el.querySelector('h2')?.textContent === 'Nieuwe Horror');
+    // een nieuwe horrorfilm met een 7,6: zonder IMDb nog onzeker
+    expect(rij().querySelector('.verdacht')?.textContent).toBe('7,6?');
+    expect(rij().textContent).not.toContain('ShutterScore');
+    // de filmpagina haalt IMDb en Metacritic op
+    fireEvent.click(screen.getByText('Bekijk kaart'));
+    await waitFor(() => expect(screen.getAllByText('ShutterScore').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByText('Terug naar het programma'));
+    // terug in de lijst rekent Zoeken met dat IMDb-cijfer: geen vraagteken,
+    // wel de ShutterScore, en OMDb is maar één keer gevraagd
+    expect(rij().querySelector('.verdacht')).toBeNull();
+    expect(rij().textContent).toContain('ShutterScore');
+    expect(omdb).toBe(1);
   });
 });

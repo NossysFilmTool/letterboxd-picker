@@ -616,7 +616,7 @@ export default {
     redenMainstreamOk: 'Genoteerd. Bekende publiekstrekkers zakken in je aanbevelingen.',
     redenRegisseurOk: 'Genoteerd. Films van {name} zakken naar achteren.',
     redenMainstreamUitleg: 'bekender dan wat je te mainstream vond', sluiten: 'Sluiten',
-    onzekerUitleg: 'TMDB-cijfer nog onzeker, telt pas mee met IMDb', onzekerKort: 'Een cijfer als dit staat op TMDB vaak te hoog, en er is geen IMDb-cijfer om het mee te vergelijken. Het telt nog niet mee.',
+    onzekerUitleg: 'TMDB-cijfer nog onzeker, telt pas mee met IMDb', onzekerKort: 'Een cijfer als dit staat op TMDB vaak te hoog, en er is nog geen IMDb-cijfer om het mee te vergelijken. Het telt nog niet mee.',
     opgeblazenImdb: 'TMDB-cijfer ver boven IMDb, telt mee als {cijfer}',
     opgeblazenImdbKort: 'Met IMDb: het TMDB-cijfer ({tmdb}) lijkt opgeblazen door fans of bots',
     reeksWeg: 'De andere delen van deze reeks verdwijnen ook.',

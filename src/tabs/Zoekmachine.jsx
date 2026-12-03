@@ -39,7 +39,7 @@ const FAME_PRESETS = [
   ['breed', 'breed', 10000, ''],
 ];
 
-export default function Zoekmachine({ app, taste, openDetail, addToShortlist, shortIds, ownIdsAll, ownKeysAll, seenIds, isGezien, isBekend, verbergGezien = false, onBewaarRij }) {
+export default function Zoekmachine({ app, taste, openDetail, bekendeScores, addToShortlist, shortIds, ownIdsAll, ownKeysAll, seenIds, isGezien, isBekend, verbergGezien = false, onBewaarRij }) {
   const { t: tr, lang: uiLang } = useT();
   // Taalnamen in de UI-taal via de browser (Intl); geen woordenboek nodig.
   const langName = useMemo(() => {
@@ -79,7 +79,7 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
   const laadScores = async () => {
     if (!app.tmdbKey || !app.omdbKeys.length || scoresLaden) return;
     setScoresLaden(true);
-    const teDoen = lijst.filter((r) => !(r.id in scores)).slice(0, 20);
+    const teDoen = lijst.filter((r) => !(r.id in scores) && !bekendeScores?.(r.id)).slice(0, 20);
     for (const r of teDoen) {
       try {
         const d = await fetchDetailById(r.id, app.tmdbKey);
@@ -183,7 +183,9 @@ export default function Zoekmachine({ app, taste, openDetail, addToShortlist, sh
   let verborgenGezien = 0; // hoeveel al geziene films "Verberg al gezien" wegliet
   const verwerk = (films) => {
     let list = films.map((r) => {
-      const ext = scores[r.id] || (app.meta && Object.values(app.meta).find((m) => m && m.id === r.id)?.ext);
+      // de scores die hier geladen zijn, of die de tool al kent (een geopende
+      // filmpagina, Voor jou, je bibliotheek)
+      const ext = scores[r.id] || bekendeScores?.(r.id) || (app.meta && Object.values(app.meta).find((m) => m && m.id === r.id)?.ext);
       const withExt = ext ? { ...r, ext } : r;
       // De ShutterScore met TMDB bijgestuurd (lib/opgeblazen.js); onzeker:
       // een cijfer dat zonder IMDb nog niet te vertrouwen is
